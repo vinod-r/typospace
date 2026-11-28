@@ -15,6 +15,8 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      script: ${{ steps.entry.outputs.script }}
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
@@ -24,6 +26,12 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+      - name: Identify the built entry
+        id: entry
+        run: |
+          script=$(grep -oE '\./assets/index-[a-zA-Z0-9_-]+\.js' dist/index.html)
+          test -n "$script"
+          echo "script=$script" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-pages-artifact@v4
         with:
           path: dist
@@ -38,6 +46,51 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      - name: Switch an existing branch-based Pages site to GitHub Actions
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          source=$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .build_type)
+          if [[ "$source" == legacy ]]; then
+            gh api --method PUT "repos/$GITHUB_REPOSITORY/pages" -f build_type=workflow
+          fi
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+      - name: Verify the deployed entry
+        env:
+          PAGE_URL: ${{ steps.deployment.outputs.page_url }}
+          ENTRY_SCRIPT: ${{ needs.build.outputs.script }}
+        run: |
+          node --input-type=module <<'JS'
+          import { setTimeout } from 'node:timers/promises';
+
+          const site = new URL(process.env.PAGE_URL.replace(/\/?$/, '/'));
+          const script = process.env.ENTRY_SCRIPT;
+          const entry = new URL(script, site);
+          let diagnosis;
+          for (let attempt = 1; attempt <= 12; attempt++) {
+            try {
+              site.searchParams.set('deployment-check', `${process.env.GITHUB_RUN_ID}-${attempt}`);
+              const page = await fetch(site, { signal: AbortSignal.timeout(10_000) });
+              const html = await page.text();
+              if (!page.ok) throw new Error(`Page returned HTTP ${page.status}.`);
+              if (!html.includes(`src="${script}"`)) {
+                throw new Error(html.includes('/src/main.jsx')
+                  ? 'Pages is serving the branch source. Set the Pages source to GitHub Actions.'
+                  : 'Pages has not yet served the HTML for this build.');
+              }
+              const asset = await fetch(entry, { signal: AbortSignal.timeout(10_000) });
+              if (!asset.ok || !/javascript/i.test(asset.headers.get('content-type') ?? '')) {
+                throw new Error(`Built JavaScript is unavailable (HTTP ${asset.status}).`);
+              }
+              console.log(`Verified the live page and compiled JavaScript at ${entry.href}`);
+              process.exit(0);
+            } catch (error) {
+              diagnosis = error.message;
+              console.log(`Attempt ${attempt}: ${diagnosis}`);
+              if (attempt < 12) await setTimeout(5_000);
+            }
+          }
+          throw new Error(diagnosis);
+          JS
