@@ -306,14 +306,17 @@ function KeyConnection({ from, to, motion }) {
 }
 
 function Camera() {
-  const { camera, size, invalidate } = useThree();
+  const { camera, gl, size, invalidate } = useThree();
 
   useLayoutEffect(() => {
-    camera.zoom = Math.min(size.width / 9.55, size.height / 4.8);
+    const framing = getComputedStyle(gl.domElement);
+    const width = Number(framing.getPropertyValue('--keyboard-view-width'));
+    const height = Number(framing.getPropertyValue('--keyboard-view-height'));
+    camera.zoom = Math.min(size.width / width, size.height / height);
     camera.lookAt(0, 0, 0);
     camera.updateProjectionMatrix();
     invalidate();
-  }, [camera, size, invalidate]);
+  }, [camera, gl, size, invalidate]);
 
   return null;
 }

@@ -93,6 +93,8 @@ h1, h2, p { margin: 0; }
 
 .inspection { grid-area: inspection; display: grid; gap: 24px; min-width: 0; }
 .keyboard-stage {
+  --keyboard-view-width: 9.55;
+  --keyboard-view-height: 4.8;
   position: relative; display: grid; place-items: center;
   width: 100%; height: clamp(200px, 31vw, 362px);
 }
@@ -159,28 +161,36 @@ h1, h2, p { margin: 0; }
   .workspace { column-gap: 28px; }
 }
 @media (max-width: 680px) {
-  .page-width { width: calc(100% - 32px); }
-  .site-header { padding-block: 25px 15px; }
+  .page-width { --gutter: 16px; width: calc(100% - 2 * var(--gutter)); }
+  .site-header { padding-block: 19px 11px; row-gap: 4px; }
   .site-header h1 { gap: 8px; }
-  .site-header p { font-size: 14px; }
+  .site-header p { grid-column: 1 / -1; font-size: 13px; }
   .workspace {
-    grid-template-columns: minmax(0, 0.86fr) minmax(0, 1.14fr);
+    grid-template-columns: minmax(0, 0.78fr) minmax(0, 1.22fr);
     grid-template-areas: 'keyboard keyboard' 'words words' 'neighbors comparison';
-    grid-template-rows: auto; gap: 14px 12px; padding-block: 10px 28px;
+    grid-template-rows: auto; gap: 14px 12px; padding-block: 3px 28px;
+  }
+  .workspace::before {
+    content: ''; grid-area: 3 / 1 / 4 / -1; align-self: start;
+    border-top: 1px solid var(--rule); pointer-events: none;
   }
   .workspace h2 { font-size: 17px; }
   .inspection { display: contents; }
-  .keyboard-panel { grid-area: keyboard; min-width: 0; }
-  .comparison { grid-area: comparison; }
-  .suggestions { padding-top: 12px; }
-  .neighbor-empty { margin-top: 5px; }
+  .keyboard-panel { grid-area: keyboard; min-width: 0; margin-inline: calc(-1 * var(--gutter)); }
+  .keyboard-stage { --keyboard-view-width: 8.55; --keyboard-view-height: 4.25; height: 51vw; }
+  .flat-keyboard { width: 96%; max-width: none; }
+  .map-legend { justify-content: center; min-height: 24px; gap: 12px; padding: 0; font-size: 12px; }
+  .word-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 10px; }
+  .word-controls .dictionary-note { grid-column: 1 / -1; }
+  .word-field + .word-field { margin-top: 0; }
+  .input-wrap { height: 44px; }
+  .suggestions, .comparison { padding-top: 11px; border-top: 0; }
+  .neighbor-empty { margin-top: 5px; font-size: 12px; }
   .neighbor-columns { display: none; }
   .neighbor-list { margin-top: 8px; }
   .neighbor-list button { min-height: 38px; gap: 4px; padding-inline: 5px; }
   .neighbor-word, .neighbor-likelihood { font-size: 11px; }
-  .keyboard-stage { height: clamp(151px, 47vw, 235px); }
-  .map-legend { justify-content: center; min-height: 28px; gap: 12px; padding-block: 3px; font-size: 12px; }
-  .comparison { padding-top: 12px; }
+  .comparison { grid-area: comparison; align-self: stretch; padding-inline-start: 11px; border-inline-start: 1px solid var(--rule); }
   .comparison-heading { display: block; }
   .comparison-heading p { font-size: 12px; }
   .score { flex-direction: row; align-items: baseline; flex-wrap: wrap; gap: 4px 6px; margin-top: 7px; text-align: left; }
@@ -192,11 +202,6 @@ h1, h2, p { margin: 0; }
   .letter-column { width: 24px; height: 44px; font-size: 13px; }
   .comparison-details { font-size: 12px; }
   .path-readout { gap: 4px 7px; }
-}
-@media (min-width: 360px) and (max-width: 680px) {
-  .word-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 10px; }
-  .word-controls .dictionary-note { grid-column: 1 / -1; }
-  .word-field + .word-field { margin-top: 0; }
 }
 @media (max-width: 359px) {
   .alignment { gap: 1px; }

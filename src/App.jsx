@@ -158,7 +158,7 @@ export default function App() {
         </section>
 
         <section className="suggestions" aria-labelledby="neighbors-title">
-          <h2 id="neighbors-title">Nearest neighbors</h2>
+          <h2 id="neighbors-title">Neighbors</h2>
           {neighbors.length ? (
             <>
               <div className="neighbor-columns" aria-hidden="true"><span>Word</span><span>Relative likelihood</span></div>
