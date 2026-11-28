@@ -158,6 +158,8 @@ h1, h2, p { margin: 0; }
 }
 .score strong { font: 700 25px/1 var(--display); letter-spacing: -0.035em; }
 .score span { font-size: 10px; font-weight: 650; white-space: nowrap; margin-top: 3px; }
+.score.outside { padding: 7px 9px; border-color: #efcbbd; background: #fff2ec; color: #803f2e; }
+.score.outside span { margin-top: 0; }
 .alignment-scroll { margin-block: 14px; overflow: auto; padding: 3px; }
 .alignment { display: flex; gap: 6px; width: max-content; }
 .alignment-labels { display: grid; grid-template-rows: 1fr 1fr; align-items: center; padding-right: 8px; font: 500 10px var(--mono); color: #746b80; }

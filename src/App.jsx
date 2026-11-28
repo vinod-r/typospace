@@ -1,7 +1,7 @@
 import { ArrowLeftRight, ArrowRight, ArrowUpRight, Box, CircleHelp, CornerDownRight, Grid2X2, Keyboard as KeyboardIcon, Layers3, RotateCcw, Search, X } from 'lucide-react';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import dictionaryCopyright from '../node_modules/wordlist-english/Copyright?url&no-inline';
-import { compareWords, nearestWords, normalize } from './scoring';
+import { compareWords, nearestWords, normalize, typoRadius } from './scoring';
 
 const Keyboard = lazy(() => import('./Keyboard'));
 const example = { source: 'SPACES', comparison: 'SLAVES' };
@@ -31,7 +31,7 @@ function MethodDialog({ dialog }) {
         <div><dt>3 key steps</dt><dd>1.25 points</dd></div>
         <div><dt>4 key steps</dt><dd>1.30 points</dd></div>
       </dl>
-      <p>Each changed letter costs one point plus a small surcharge for distant keys. The surcharge stays below half a point per letter. Total cost ranks same-length neighbors. Cost per letter shows how much of the word changed after accounting for key distance. Lower scores are closer.</p>
+      <p>Every substitution must be within {typoRadius} key steps to qualify as a typo. A direct comparison still shows out-of-range letters and their distances. Eligible substitutions cost one point plus a small surcharge for distance. Total cost ranks same-length neighbors, and cost per letter accounts for word length.</p>
       <p>Key height shows relative proximity to the selected starting letter. The model uses keyboard geometry and has no access to real touch data.</p>
       <p>Suggestions use <a href={dictionaryCopyright} target="_blank" rel="noreferrer">SCOWL English word lists</a> and a curated set of modern slang. You can compare any two equally long strings of A–Z letters.</p>
     </dialog>
@@ -84,7 +84,7 @@ function WordAlignment({ first, second, result, selected, onSelect }) {
               type="button"
               className={`letter-column ${change ? 'changed' : 'matched'} ${index === selected ? 'selected' : ''}`}
               aria-label={change
-                ? `Letter ${index + 1}, ${letter} to ${second[index]}, cost ${change.cost}`
+                ? `Letter ${index + 1}, ${letter} to ${second[index]}, ${change.cost === null ? 'outside typo radius' : `cost ${change.cost}`}`
                 : `Letter ${index + 1}, ${letter} matches, cost 0`}
               aria-pressed={index === selected}
               onClick={() => onSelect(index)}
@@ -132,6 +132,7 @@ export default function App() {
     return { index, letter, change, matched: Boolean(result && !change) };
   }, [first, second, result, selection]);
   const change = focus?.change;
+  const inspectedKeys = change?.cost === null ? [change.from, change.to] : change?.path;
   const selectable = new Set(result?.changes.flatMap(({ from, to }) => [from, to]));
   const changedWordOutsideDictionary = dictionary && second && !dictionary.entries.has(second);
   const showingRelief = relief && !flatOnly;
@@ -231,7 +232,7 @@ export default function App() {
               <p className="neighbor-empty" role="status">
                 {dictionaryError ? 'The word list could not load. Direct comparison is available.' :
                   !dictionary ? 'Loading the word list…' :
-                  first ? 'No other dictionary words at this length.' :
+                  first ? `No words of this length within ${typoRadius} key steps per letter.` :
                   'Try a word like SPACES or RIZZ.'}
               </p>
             )}
@@ -268,9 +269,13 @@ export default function App() {
                   <h2 id="comparison-title">Word comparison</h2>
                   <p>{result?.changes.length
                     ? `${result.changes.length} of ${first.length} letters changed. Select a letter to explore its position.`
-                    : result ? 'Both words are the same.' : 'Use two words with the same number of letters.'}</p>
+                    : result ? 'Both words are the same.' : 'Enter two words of the same length to compare them.'}</p>
                 </div>
-                {result && <div className="score" aria-live="polite"><strong>{result.cost}</strong><span>Total cost</span></div>}
+                {result && (
+                  <div className={`score ${result.cost === null ? 'outside' : ''}`} aria-live="polite">
+                    {result.cost === null ? <span>Outside typo radius</span> : <><strong>{result.cost}</strong><span>Total cost</span></>}
+                  </div>
+                )}
               </div>
               {result && <>
                 <WordAlignment first={first} second={second} result={result} selected={focus?.index}
@@ -280,13 +285,15 @@ export default function App() {
                   <div className="path-readout" aria-live="polite">
                     {change ? <>
                       <CornerDownRight className="path-icon" size={17} aria-hidden="true" />
-                      <span className="path-letters">{change.path.map((letter, index) => (
+                      <span className="path-letters">{inspectedKeys.map((letter, index) => (
                         <span key={letter}>{index > 0 && <ArrowRight size={13} aria-label="to" />}{letter}</span>
                       ))}</span>
-                      <span className="path-cost">{change.steps} {change.steps === 1 ? 'step' : 'steps'} <b>·</b> cost {change.cost}</span>
+                      <span className="path-cost">
+                        {change.steps} {change.steps === 1 ? 'step' : 'steps'} <b>·</b> {change.cost === null ? `limit ${typoRadius}` : `cost ${change.cost}`}
+                      </span>
                     </> : focus?.matched ? <span><strong>{focus.letter}</strong> matches · cost 0</span> : null}
                   </div>
-                  <span className="normalized"><strong>{result.normalized.toFixed(2)}</strong> cost / letter</span>
+                  {result.normalized !== null && <span className="normalized"><strong>{result.normalized.toFixed(2)}</strong> cost / letter</span>}
                 </div>
               </>}
             </section>

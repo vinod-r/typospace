@@ -2,7 +2,7 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Component, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { CanvasTexture, MathUtils, SRGBColorSpace, Vector3 } from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { keyPath, keys } from './scoring';
+import { keyPath, keys, typoRadius } from './scoring';
 
 const columnPitch = 0.81;
 const rowPitch = 1.11;
@@ -26,9 +26,10 @@ const pulseDuration = 0.40;
 function waveFor(letter, focus) {
   if (!focus) return { strength: 0, delay: 0 };
   const steps = keyPath(focus.letter, letter).length - 1;
+  if (steps > typoRadius) return { strength: 0, delay: 0 };
   return {
     strength: Math.exp(-0.32 * steps * (steps + 1)),
-    delay: Math.min(steps, 5) * 0.032,
+    delay: steps * 0.032,
   };
 }
 
@@ -39,7 +40,7 @@ function appearance(letter, focus) {
   if (change?.from === letter) return { color: colors.source, bright: true };
   if (change?.to === letter) return { color: colors.target, bright: true };
   if (focus?.letter === letter) return { color: colors.source, bright: true };
-  const near = strength > 0.4 || change?.path.includes(letter);
+  const near = strength > 0.4 || (change?.cost != null && change.path.includes(letter));
   return { color: near ? colors.near : colors.resting, bright: false, near };
 }
 
@@ -258,7 +259,8 @@ class KeyboardBoundary extends Component {
 
 function KeyboardScene({ focus, relief, reducedMotion, onSelectKey, selectable }) {
   const motion = useKeyMotion(focus, relief, reducedMotion);
-  const path = focus?.change?.path;
+  const change = focus?.change;
+  const path = change?.cost != null ? change.path : null;
 
   return (
     <>

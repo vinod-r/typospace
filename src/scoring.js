@@ -1,4 +1,5 @@
 export const rows = ['QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM'];
+export const typoRadius = 4;
 const offsets = [0, 0.5, 1.25];
 
 export const keys = rows.flatMap((row, rowIndex) =>
@@ -45,6 +46,7 @@ const substitutionCosts = Object.fromEntries(keys.map(({ letter }) => [
   letter,
   Object.fromEntries(keys.map(({ letter: target }) => {
     const steps = keyPath(letter, target).length - 1;
+    if (steps > typoRadius) return [target, null];
     const surcharge = Math.round(50 * (steps - 1) / (steps + 1));
     return [target, steps === 0 ? 0 : costScale + surcharge];
   })),
@@ -62,9 +64,10 @@ export function compareWords(first, second) {
     const path = keyPath(from, to);
     const steps = path.length - 1;
     const weight = substitutionCosts[from][to];
-    changes.push({ index, from, to, path, steps, cost: weight / costScale });
-    cost += weight;
+    changes.push({ index, from, to, path, steps, cost: weight === null ? null : weight / costScale });
+    cost += weight ?? 0;
   }
+  if (changes.some((change) => change.cost === null)) return { changes, cost: null, normalized: null };
   return { changes, cost: cost / costScale, normalized: cost / (costScale * first.length) };
 }
 
@@ -85,11 +88,13 @@ export function nearestWords(word, dictionary, limit = 10) {
   if (!word || !dictionary || limit < 1) return [];
 
   const best = [];
-  for (const candidate of dictionary.byLength.get(word.length) ?? []) {
+  candidates: for (const candidate of dictionary.byLength.get(word.length) ?? []) {
     if (candidate === word) continue;
     let cost = 0;
     for (let index = 0; index < word.length; index++) {
-      cost += substitutionCosts[word[index]][candidate[index]];
+      const weight = substitutionCosts[word[index]][candidate[index]];
+      if (weight === null) continue candidates;
+      cost += weight;
     }
     const position = best.findIndex((item) =>
       cost < item.cost || (cost === item.cost && candidate < item.word),

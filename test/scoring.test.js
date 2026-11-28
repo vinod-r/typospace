@@ -39,12 +39,33 @@ test('OLIGARCHY and OLIGARCHS differ at one of nine letters despite the four-ste
   assert.ok(pair.normalized < compareWords('HAY', 'HAS').normalized);
 });
 
-test('one distant substitution ranks ahead of two neighboring substitutions', () => {
+test('one eligible two-step substitution ranks ahead of two adjacent substitutions', () => {
   const dictionary = makeDictionary('slaves\nspares');
   assert.deepEqual(nearestWords('SPACES', dictionary), [
     { word: 'SPARES', cost: 1.17 },
     { word: 'SLAVES', cost: 2 },
   ]);
+});
+
+test('suggestions exclude any substitution outside the radius', () => {
+  const dictionary = makeDictionary('slaves\nspices\nspares\nslices\noligarchs');
+  assert.deepEqual(nearestWords('SPACES', dictionary), [
+    { word: 'SPARES', cost: 1.17 },
+    { word: 'SLAVES', cost: 2 },
+  ]);
+  assert.deepEqual(nearestWords('OLIGARCHY', dictionary), [{ word: 'OLIGARCHS', cost: 1.3 }]);
+});
+
+test('direct comparisons report out-of-range steps and withhold a total', () => {
+  const pair = compareWords('SPACES', 'SPICES');
+  assert.equal(pair.changes[0].steps, 7);
+  assert.equal(pair.changes[0].cost, null);
+  assert.equal(pair.cost, null);
+  assert.equal(pair.normalized, null);
+
+  const mixed = compareWords('SPACES', 'SLICES');
+  assert.deepEqual(mixed.changes.map(({ cost }) => cost), [1, null]);
+  assert.equal(mixed.cost, null);
 });
 
 test('comparison accepts equal letter counts and reports exact matches', () => {
