@@ -1,10 +1,8 @@
-import { ArrowLeftRight, ArrowRight, ArrowUpRight, Box, CircleHelp, CornerDownRight, Grid2X2, Keyboard as KeyboardIcon, Layers3, RotateCcw, Search, X } from 'lucide-react';
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
-import dictionaryCopyright from '../node_modules/wordlist-english/Copyright?url&no-inline';
+import { ArrowLeftRight, ArrowRight, ArrowUpRight, CornerDownRight, Search, X } from 'lucide-react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { compareWords, nearestWords, normalize, typoRadius } from './scoring';
 
 const Keyboard = lazy(() => import('./Keyboard'));
-const example = { source: 'SPACES', comparison: 'SLAVES' };
 const percentage = new Intl.NumberFormat('en', { style: 'percent', maximumFractionDigits: 2 });
 
 function formatLikelihood(likelihood) {
@@ -22,22 +20,7 @@ function useReducedMotion() {
   return reduced;
 }
 
-function MethodDialog({ dialog }) {
-  return (
-    <dialog ref={dialog} className="method-dialog" aria-labelledby="method-title">
-      <div className="method-heading">
-        <h2 id="method-title">How it works</h2>
-        <form method="dialog"><button className="icon-button" aria-label="Close"><X size={19} /></button></form>
-      </div>
-      <p>Each letter you type is treated as a tap at that key’s center. Keys closer to the tap get more weight, and keys beyond {typoRadius} key spacings fall outside the bubble.</p>
-      <p>Typospace checks every same-length dictionary word and multiplies the weights for its letters. The percentages are relative to perfectly centered taps, which score 100%. They are model scores based on the keyboard layout.</p>
-      <p>Key height shows the weight for the selected tap. Manual comparisons can also show keys outside the bubble.</p>
-      <p>Suggestions use <a href={dictionaryCopyright} target="_blank" rel="noreferrer">SCOWL English word lists</a> and a curated set of modern slang.</p>
-    </dialog>
-  );
-}
-
-function WordField({ id, title, value, onChange, icon: Icon, placeholder = 'Type a word', description }) {
+function WordField({ id, title, value, onChange, icon: Icon, placeholder = 'Type here', description }) {
   const invalid = Boolean(value.trim() && !normalize(value));
   return (
     <div className="word-field">
@@ -96,14 +79,11 @@ function WordAlignment({ first, second, result, selected, onSelect }) {
 }
 
 export default function App() {
-  const [source, setSource] = useState(example.source);
+  const [source, setSource] = useState('');
   const [comparison, setComparison] = useState('');
   const [selection, setSelection] = useState(null);
-  const [relief, setRelief] = useState(true);
-  const [flatOnly, setFlatOnly] = useState(false);
   const [dictionary, setDictionary] = useState(null);
   const [dictionaryError, setDictionaryError] = useState(false);
-  const dialog = useRef();
   const reducedMotion = useReducedMotion();
 
   useEffect(() => {
@@ -133,7 +113,6 @@ export default function App() {
   const change = focus?.change;
   const selectable = new Set(result?.changes.flatMap(({ from, to }) => [from, to]));
   const changedWordOutsideDictionary = dictionary && second && !dictionary.entries.has(second);
-  const showingRelief = relief && !flatOnly;
 
   function selectTypedLetter(value, caret, field) {
     const word = normalize(value);
@@ -159,13 +138,6 @@ export default function App() {
     setSelection({ index: matches[(current + 1) % matches.length].index, field: 'source' });
   }
 
-  function resetExample() {
-    setSource(example.source);
-    setComparison(example.comparison);
-    setSelection(null);
-    setRelief(true);
-  }
-
   return (
     <>
       <header className="site-header">
@@ -174,21 +146,13 @@ export default function App() {
             <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" width="36" height="36" />
             <span>typospace<span className="brand-dot">.</span></span>
           </a>
-          <div className="header-actions">
-            <button className="help-button" onClick={() => dialog.current.showModal()}>
-              <CircleHelp size={17} /> <span>How it works</span>
-            </button>
-          </div>
         </div>
       </header>
 
       <main className="page-width">
         <section className="hero" aria-labelledby="page-title">
-          <div>
-            <h1 id="page-title">Words within <em>reach.</em></h1>
-            <p>Explore the words one slip away on a phone keyboard.</p>
-          </div>
-          <button className="example-button" onClick={resetExample}><RotateCcw size={15} /> Load example</button>
+          <h1 id="page-title">Words within <em>reach.</em></h1>
+          <p>Explore the words one slip away on a phone keyboard.</p>
         </section>
 
         <div className="workspace">
@@ -196,7 +160,7 @@ export default function App() {
             <h2 id="word-controls-title"><Search size={19} /> Find a word</h2>
             <WordField id="source-word" title="Starting word" value={source} onChange={updateSource} icon={Search} />
             <WordField id="compare-word" title="Compare with" value={comparison} onChange={updateComparison} icon={ArrowLeftRight}
-              placeholder={closest ?? 'Closest match'}
+              placeholder={closest ?? 'Optional'}
               description={autoCompare && closest ? `Automatically comparing with ${closest}. Type to choose another word.` : undefined}
             />
             {changedWordOutsideDictionary && <p className="dictionary-note">“{second}” is outside the suggestion dictionary.</p>}
@@ -206,7 +170,7 @@ export default function App() {
             <div className="neighbor-heading">
               <div>
                 <h2 id="neighbors-title">Nearest neighbors</h2>
-                <p>{first ? `Same-length words near ${first}` : 'Enter a word to see its neighbors.'}</p>
+                {first && <p>Same-length words near {first}</p>}
               </div>
               {neighbors.length > 0 && <span className="neighbor-count">{neighbors.length}</span>}
             </div>
@@ -228,38 +192,25 @@ export default function App() {
               </>
             ) : (
               <p className="neighbor-empty" role="status">
-                {dictionaryError ? 'The word list could not load. Direct comparison is available.' :
+                {!first ? 'Enter a word to see its neighbors.' :
+                  dictionaryError ? 'The word list could not load. Direct comparison is available.' :
                   !dictionary ? 'Loading the word list…' :
-                  first ? 'No other words fit these tap bubbles.' :
-                  'Try a word like SPACES or RIZZ.'}
+                  'No other words fit these tap bubbles.'}
               </p>
             )}
           </section>
 
           <div className="inspection">
-            <section className="map-card" aria-labelledby="map-title">
-              <div className="map-heading">
-                <div>
-                  <h2 id="map-title"><KeyboardIcon size={21} /> Keyboard map</h2>
-                  <p>Mobile QWERTY</p>
-                </div>
-                <div className="map-controls" role="group" aria-label="Keyboard view">
-                  <button aria-pressed={!showingRelief} onClick={() => setRelief(false)}><Grid2X2 size={14} /> Flat</button>
-                  <button aria-pressed={showingRelief} disabled={flatOnly} onClick={() => setRelief(true)}><Box size={15} /> 3D</button>
-                </div>
-              </div>
+            <div className="map-card">
               <Suspense fallback={<div className="keyboard-stage keyboard-loading" role="status">Loading keyboard…</div>}>
-                <Keyboard focus={focus} relief={showingRelief} reducedMotion={reducedMotion} onSelectKey={selectKey} selectable={selectable} onFlatFallback={setFlatOnly} />
+                <Keyboard focus={focus} reducedMotion={reducedMotion} onSelectKey={selectKey} selectable={selectable} />
               </Suspense>
-              <div className="map-footer">
-                <div className="map-legend" aria-hidden="true">
-                  <span><i className="source-dot" /> From</span>
-                  <span><i className="target-dot" /> To</span>
-                  <span><i className="match-dot" /> Match</span>
-                </div>
-                <span className="height-note"><Layers3 size={15} /> {showingRelief ? 'Height shows likelihood' : 'Top-down view'}</span>
+              <div className="map-legend" aria-hidden="true">
+                <span><i className="source-dot" /> From</span>
+                <span><i className="target-dot" /> To</span>
+                <span><i className="match-dot" /> Match</span>
               </div>
-            </section>
+            </div>
 
             <section className="card comparison-card" aria-labelledby="comparison-title">
               <div className="comparison-heading">
@@ -300,7 +251,6 @@ export default function App() {
       <footer className="site-footer page-width">
         <a href="https://github.com/vinod-r/typospace" target="_blank" rel="noreferrer">GitHub <ArrowUpRight size={14} /></a>
       </footer>
-      <MethodDialog dialog={dialog} />
     </>
   );
 }

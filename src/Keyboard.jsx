@@ -41,7 +41,7 @@ function appearance(letter, focus) {
   return { color, bright: false, near: strength > 0.3 };
 }
 
-function useKeyMotion(focus, relief, reducedMotion) {
+function useKeyMotion(focus, reducedMotion) {
   const motion = useRef(null);
   const invalidate = useThree((state) => state.invalidate);
   const resting = useMemo(() => Object.fromEntries(
@@ -57,13 +57,13 @@ function useKeyMotion(focus, relief, reducedMotion) {
         const { height, scale } = previous[letter];
         return [letter, {
           height, scale, initialHeight: height, initialScale: scale,
-          targetHeight: baseHeight + (relief ? strength * 0.99 : 0),
+          targetHeight: baseHeight + strength * 0.99,
           strength, delay,
         }];
       })),
     };
     invalidate();
-  }, [focus, relief, reducedMotion, resting, invalidate]);
+  }, [focus, reducedMotion, resting, invalidate]);
 
   useFrame(({ clock }) => {
     const animation = motion.current;
@@ -74,7 +74,7 @@ function useKeyMotion(focus, relief, reducedMotion) {
       const progress = reducedMotion ? 1 : MathUtils.clamp((elapsed - key.delay) / pulseDuration, 0, 1);
       const ease = 1 - (1 - progress) ** 3;
       const pulse = progress < 1 ? Math.sin(Math.PI * progress) ** 2 * key.strength : 0;
-      key.height = MathUtils.lerp(key.initialHeight, key.targetHeight, ease) + (relief ? 0.20 * pulse : 0);
+      key.height = MathUtils.lerp(key.initialHeight, key.targetHeight, ease) + 0.20 * pulse;
       key.scale = MathUtils.lerp(key.initialScale, 1, ease) + 0.08 * pulse;
       active ||= progress < 1;
     }
@@ -168,39 +168,21 @@ function KeyConnection({ from, to, motion }) {
   );
 }
 
-function Camera({ relief, reducedMotion }) {
+function Camera() {
   const { camera, size, invalidate } = useThree();
-  const initialized = useRef(false);
 
   useLayoutEffect(() => {
     camera.zoom = Math.min(size.width / 9.55, size.height / 4.8);
-    if (!initialized.current) {
-      camera.position.set(0, relief ? -7.5 : 0, 15);
-      camera.lookAt(0, 0, 0);
-      initialized.current = true;
-    }
+    camera.lookAt(0, 0, 0);
     camera.updateProjectionMatrix();
     invalidate();
-  }, [camera, size, relief, invalidate]);
-
-  useFrame((_, delta) => {
-    const target = relief ? -7.5 : 0;
-    if (Math.abs(camera.position.y - target) < 0.005) return;
-    camera.position.y = reducedMotion
-      ? target
-      : MathUtils.damp(camera.position.y, target, 9, delta);
-    camera.lookAt(0, 0, 0);
-    invalidate();
-  });
+  }, [camera, size, invalidate]);
 
   return null;
 }
 
-function FlatKeyboard({ focus, reducedMotion, onSelectKey, selectable, onFlatFallback }) {
+function FlatKeyboard({ focus, reducedMotion, onSelectKey, selectable }) {
   const deck = useRef(null);
-  useEffect(() => {
-    onFlatFallback(true);
-  }, [onFlatFallback]);
 
   useLayoutEffect(() => {
     if (!focus || reducedMotion) return;
@@ -251,13 +233,13 @@ class KeyboardBoundary extends Component {
   }
 }
 
-function KeyboardScene({ focus, relief, reducedMotion, onSelectKey, selectable }) {
-  const motion = useKeyMotion(focus, relief, reducedMotion);
+function KeyboardScene({ focus, reducedMotion, onSelectKey, selectable }) {
+  const motion = useKeyMotion(focus, reducedMotion);
   const change = focus?.change;
 
   return (
     <>
-      <Camera relief={relief} reducedMotion={reducedMotion} />
+      <Camera />
       <ambientLight intensity={1.48} />
       <directionalLight position={[-4, 5, 8]} intensity={2.25} />
       <mesh position={[0, 0, -0.07]} geometry={deckGeometry} dispose={null}>
@@ -277,8 +259,8 @@ function KeyboardScene({ focus, relief, reducedMotion, onSelectKey, selectable }
   );
 }
 
-export default function Keyboard({ onFlatFallback, ...props }) {
-  const fallback = <FlatKeyboard {...props} onFlatFallback={onFlatFallback} />;
+export default function Keyboard(props) {
+  const fallback = <FlatKeyboard {...props} />;
 
   return (
     <div className="keyboard-stage" aria-hidden="true">
