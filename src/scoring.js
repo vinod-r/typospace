@@ -2,6 +2,8 @@ export const rows = ['QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM'];
 export const typoRadius = 4;
 export const columnPitch = 0.81;
 export const rowPitch = 1.11;
+export const keyWidth = 0.72;
+export const keyLength = 1.03;
 const offsets = [0, 0.5, 1.25];
 
 export const keys = rows.flatMap((row, rowIndex) =>
@@ -20,8 +22,9 @@ const likelihoodFromCost = (cost) => Math.exp(-cost / (2 * distanceScale));
 const tapModel = Object.fromEntries(keys.map(({ letter, x, y }) => [
   letter,
   Object.fromEntries(keys.map((target) => {
-    const dx = x - target.x;
-    const dy = (y - target.y) * rowPitch / columnPitch;
+    // Measure to the nearest point of the rectangular hit area in column-pitch units.
+    const dx = Math.max(0, Math.abs(x - target.x) * columnPitch - keyWidth / 2) / columnPitch;
+    const dy = Math.max(0, Math.abs(y - target.y) * rowPitch - keyLength / 2) / columnPitch;
     const cost = Math.round((dx ** 2 + dy ** 2) * distanceScale);
     return [target.letter, {
       cost,

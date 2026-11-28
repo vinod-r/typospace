@@ -236,7 +236,7 @@ export default function App() {
                       <CornerDownRight className="path-icon" size={17} aria-hidden="true" />
                       <span className="path-letters">{change.from} <ArrowRight size={13} aria-label="to" /> {change.to}</span>
                       <span className="tap-detail">
-                        {Number(change.distance.toFixed(2))} key {change.distance === 1 ? 'spacing' : 'spacings'} <b>·</b>{' '}
+                        {Number(change.distance.toFixed(2))} key {change.distance === 1 ? 'spacing' : 'spacings'} to key face <b>·</b>{' '}
                         {change.likelihood === null ? `limit ${typoRadius}` : `${formatLikelihood(change.likelihood)} relative likelihood`}
                       </span>
                     </> : focus?.matched ? <span><strong>{focus.letter}</strong> matches · 100% relative likelihood</span> : null}

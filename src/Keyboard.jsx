@@ -2,7 +2,7 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Component, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { CanvasTexture, Color, MathUtils, SRGBColorSpace, Vector3 } from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { columnPitch, keys, keyTap, rowPitch } from './scoring';
+import { columnPitch, keyLength, keys, keyTap, keyWidth, rowPitch } from './scoring';
 
 const keyPositions = keys.map(({ letter, x, y }) => ({ letter, x: x * columnPitch, y: y * rowPitch }));
 const positions = Object.fromEntries(keyPositions.map((key) => [key.letter, key]));
@@ -14,7 +14,7 @@ const colors = {
   match: '#86e6b4',
   path: '#f9d9ce',
 };
-const capGeometry = new RoundedBoxGeometry(0.72, 1.03, 1, 3, 0.10);
+const capGeometry = new RoundedBoxGeometry(keyWidth, keyLength, 1, 3, 0.10);
 const deckGeometry = new RoundedBoxGeometry(8.40, 3.62, 0.16, 3, 0.07);
 const capBase = 0.04;
 

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { compareWords, keys, keyTap, makeDictionary, nearestWords, normalize } from '../src/scoring.js';
 
-test('tap weights are symmetric and decrease with straight-line distance', () => {
+test('tap weights are symmetric and decrease with distance to the key face', () => {
   for (const { letter: from } of keys) {
     assert.equal(keyTap(from, from).likelihood, 1);
     for (const { letter: to } of keys) {
@@ -13,9 +13,18 @@ test('tap weights are symmetric and decrease with straight-line distance', () =>
   const horizontal = keyTap('A', 'S');
   const diagonal = keyTap('A', 'W');
   const twoAcross = keyTap('A', 'D');
-  assert.equal(horizontal.distance, 1);
+  assert.equal(horizontal.distance.toFixed(2), '0.56');
   assert.ok(horizontal.likelihood > diagonal.likelihood);
   assert.ok(diagonal.likelihood > twoAcross.likelihood);
+});
+
+test('the bottom of F makes FAT nearly as plausible as VAT for a tap on C', () => {
+  const vat = compareWords('CAT', 'VAT');
+  const fat = compareWords('CAT', 'FAT');
+  assert.equal(vat.changes[0].distance.toFixed(2), '0.56');
+  assert.equal(fat.changes[0].distance.toFixed(2), '0.73');
+  assert.ok(vat.likelihood > fat.likelihood);
+  assert.ok(vat.likelihood - fat.likelihood < 0.10);
 });
 
 test('a candidate combines the tap weights for its individual positions', () => {
@@ -34,15 +43,15 @@ test('a candidate combines the tap weights for its individual positions', () => 
   ]);
 });
 
-test('every candidate key must fit inside its tap bubble, including the edge', () => {
-  assert.equal(keyTap('Q', 'T').distance, 4);
+test('every candidate key must reach the tap bubble', () => {
+  assert.equal(keyTap('Q', 'T').distance.toFixed(2), '3.56');
   assert.ok(keyTap('Q', 'T').likelihood > 0);
   assert.equal(keyTap('Q', 'Y').likelihood, null);
 
   const dictionary = makeDictionary('slaves\nspices\nslices\noligarchs');
   assert.deepEqual(nearestWords('SPACES', dictionary).map(({ word }) => word), ['SLAVES']);
   assert.deepEqual(nearestWords('OLIGARCHY', dictionary).map(({ word }) => word), ['OLIGARCHS']);
-  assert.ok(compareWords('OLIGARCHY', 'OLIGARCHS').likelihood < 0.001);
+  assert.ok(compareWords('OLIGARCHY', 'OLIGARCHS').likelihood < 0.01);
 });
 
 test('manual comparisons explain out-of-range taps without assigning a likelihood', () => {
