@@ -10,24 +10,77 @@ const colors = {
   near: '#8a71f1',
   source: '#ffa58b',
   target: '#cbbdff',
+  match: '#86e6b4',
   path: '#f9d9ce',
 };
 const capGeometry = new RoundedBoxGeometry(0.88, 0.81, 1, 3, 0.12);
 const deckGeometry = new RoundedBoxGeometry(10.36, 3.35, 0.16, 3, 0.07);
 const capBase = 0.04;
 
-function appearance(letter, change) {
-  if (!change) return { color: colors.resting, strength: 0 };
-  const strength = Math.exp(-0.64 * weightedCost(keyPath(change.from, letter).length - 1));
-  let color = strength > 0.4 ? colors.near : colors.resting;
-  if (letter === change.from) color = colors.source;
-  else if (letter === change.to) color = colors.target;
-  else if (change.path.includes(letter)) color = colors.near;
-  return { color, strength };
+const baseHeight = 0.20;
+const pulseDuration = 0.40;
+
+function waveFor(letter, focus) {
+  if (!focus) return { strength: 0, delay: 0 };
+  const steps = keyPath(focus.letter, letter).length - 1;
+  return {
+    strength: Math.exp(-0.64 * weightedCost(steps)),
+    delay: Math.min(steps, 5) * 0.032,
+  };
 }
 
-function heightFor(letter, change, relief) {
-  return relief ? 0.20 + appearance(letter, change).strength * 0.99 : 0.20;
+function appearance(letter, focus) {
+  const { strength } = waveFor(letter, focus);
+  const change = focus?.change;
+  if (focus?.matched && letter === focus.letter) return { color: colors.match, bright: true };
+  if (change?.from === letter) return { color: colors.source, bright: true };
+  if (change?.to === letter) return { color: colors.target, bright: true };
+  if (focus?.letter === letter) return { color: colors.source, bright: true };
+  const near = strength > 0.4 || change?.path.includes(letter);
+  return { color: near ? colors.near : colors.resting, bright: false, near };
+}
+
+function useKeyMotion(focus, relief, reducedMotion) {
+  const motion = useRef(null);
+  const invalidate = useThree((state) => state.invalidate);
+  const resting = useMemo(() => Object.fromEntries(
+    keys.map(({ letter }) => [letter, { height: baseHeight, scale: 1 }]),
+  ), []);
+
+  useLayoutEffect(() => {
+    const previous = motion.current?.keys ?? resting;
+    motion.current = {
+      start: null,
+      keys: Object.fromEntries(keys.map(({ letter }) => {
+        const { strength, delay } = waveFor(letter, focus);
+        const { height, scale } = previous[letter];
+        return [letter, {
+          height, scale, initialHeight: height, initialScale: scale,
+          targetHeight: baseHeight + (relief ? strength * 0.99 : 0),
+          strength, delay,
+        }];
+      })),
+    };
+    invalidate();
+  }, [focus, relief, reducedMotion, resting, invalidate]);
+
+  useFrame(({ clock }) => {
+    const animation = motion.current;
+    animation.start ??= clock.elapsedTime;
+    const elapsed = clock.elapsedTime - animation.start;
+    let active = false;
+    for (const key of Object.values(animation.keys)) {
+      const progress = reducedMotion ? 1 : MathUtils.clamp((elapsed - key.delay) / pulseDuration, 0, 1);
+      const ease = 1 - (1 - progress) ** 3;
+      const pulse = progress < 1 ? Math.sin(Math.PI * progress) ** 2 * key.strength : 0;
+      key.height = MathUtils.lerp(key.initialHeight, key.targetHeight, ease) + (relief ? 0.20 * pulse : 0);
+      key.scale = MathUtils.lerp(key.initialScale, 1, ease) + 0.13 * pulse;
+      active ||= progress < 1;
+    }
+    if (active) invalidate();
+  }, -1);
+
+  return motion;
 }
 
 function keyLabel(letter) {
@@ -44,31 +97,20 @@ function keyLabel(letter) {
   return texture;
 }
 
-function Keycap({ letter, x, y, change, relief, reducedMotion, onSelect }) {
+function Keycap({ letter, x, y, focus, motion, onSelect }) {
   const cap = useRef();
   const label = useRef();
-  const invalidate = useThree((state) => state.invalidate);
   const texture = useMemo(() => keyLabel(letter), [letter]);
-  const targetHeight = heightFor(letter, change, relief);
-  const currentHeight = useRef(targetHeight);
-  const { color, strength } = appearance(letter, change);
-  const bright = letter === change?.from || letter === change?.to;
+  const { color, bright, near } = appearance(letter, focus);
 
-  useEffect(() => {
-    invalidate();
-  }, [targetHeight, invalidate]);
   useEffect(() => () => texture.dispose(), [texture]);
 
-  useFrame((_, delta) => {
-    const difference = Math.abs(currentHeight.current - targetHeight);
-    currentHeight.current = reducedMotion || difference < 0.004
-      ? targetHeight
-      : MathUtils.damp(currentHeight.current, targetHeight, 12, delta);
-    const height = currentHeight.current;
-    cap.current.scale.z = height;
+  useFrame(() => {
+    const { height, scale } = motion.current.keys[letter];
+    cap.current.scale.set(scale, scale, height);
     cap.current.position.z = capBase + height / 2;
+    label.current.scale.set(scale, scale, 1);
     label.current.position.z = capBase + height + 0.006;
-    if (height !== targetHeight) invalidate();
   });
 
   return (
@@ -85,7 +127,7 @@ function Keycap({ letter, x, y, change, relief, reducedMotion, onSelect }) {
           map={texture}
           color={bright ? '#211832' : '#fffaff'}
           transparent
-          opacity={bright || strength > 0.4 ? 1 : 0.79}
+          opacity={bright || near ? 1 : 0.79}
           depthWrite={false}
           toneMapped={false}
         />
@@ -94,41 +136,33 @@ function Keycap({ letter, x, y, change, relief, reducedMotion, onSelect }) {
   );
 }
 
-function Path({ change, relief, reducedMotion }) {
+function Path({ path, motion }) {
   const segments = useRef([]);
-  const current = useRef([]);
+  const start = useMemo(() => new Vector3(), []);
+  const end = useMemo(() => new Vector3(), []);
   const vector = useMemo(() => new Vector3(), []);
   const up = useMemo(() => new Vector3(0, 1, 0), []);
-  const invalidate = useThree((state) => state.invalidate);
 
-  useEffect(() => {
-    invalidate();
-  }, [change, relief, invalidate]);
+  function placePoint(point, letter) {
+    const { x, y } = positions[letter];
+    const { height } = motion.current.keys[letter];
+    point.set(x, y * 0.97 - 0.27, capBase + height + 0.065);
+  }
 
-  useFrame((_, delta) => {
-    const points = change.path.map((letter, index) => {
-      const target = heightFor(letter, change, relief) + capBase + 0.065;
-      const before = current.current[index] ?? target;
-      const height = reducedMotion || Math.abs(before - target) < 0.004
-        ? target
-        : MathUtils.damp(before, target, 12, delta);
-      current.current[index] = height;
-      if (height !== target) invalidate();
-      const { x, y } = positions[letter];
-      return new Vector3(x, y * 0.97 - 0.27, height);
-    });
-
-    points.slice(1).forEach((point, index) => {
-      const start = points[index];
-      const mesh = segments.current[index];
-      vector.subVectors(point, start);
-      mesh.position.copy(start).lerp(point, 0.5);
+  useFrame(() => {
+    placePoint(start, path[0]);
+    for (let index = 1; index < path.length; index++) {
+      placePoint(end, path[index]);
+      const mesh = segments.current[index - 1];
+      vector.subVectors(end, start);
+      mesh.position.copy(start).lerp(end, 0.5);
       mesh.scale.y = vector.length();
       mesh.quaternion.setFromUnitVectors(up, vector.normalize());
-    });
+      start.copy(end);
+    }
   });
 
-  return change.path.slice(1).map((letter, index) => (
+  return path.slice(1).map((letter, index) => (
     <mesh key={letter} ref={(element) => { segments.current[index] = element; }}>
       <cylinderGeometry args={[0.019, 0.019, 1, 8]} />
       <meshBasicMaterial color={colors.path} toneMapped={false} />
@@ -164,26 +198,41 @@ function Camera({ relief, reducedMotion }) {
   return null;
 }
 
-function FlatKeyboard({ change, onSelectKey, selectable, onFlatFallback }) {
+function FlatKeyboard({ focus, reducedMotion, onSelectKey, selectable, onFlatFallback }) {
+  const deck = useRef(null);
   useEffect(() => {
     onFlatFallback(true);
   }, [onFlatFallback]);
 
+  useLayoutEffect(() => {
+    if (!focus || reducedMotion) return;
+    const pulses = Array.from(deck.current.children, (element) => {
+      const { strength, delay } = waveFor(element.dataset.letter, focus);
+      return element.animate([
+        { scale: 1 },
+        { scale: 1 + 0.13 * strength, offset: 0.5 },
+        { scale: 1 },
+      ], { duration: pulseDuration * 1000, delay: delay * 1000, easing: 'ease-in-out' });
+    });
+    return () => pulses.forEach((pulse) => pulse.cancel());
+  }, [focus, reducedMotion]);
+
   return (
-    <div className="flat-keyboard" aria-hidden="true">
+    <div className="flat-keyboard" ref={deck} aria-hidden="true">
       {keys.map(({ letter, x, y }) => {
-        const { color } = appearance(letter, change);
+        const { color, bright } = appearance(letter, focus);
         const selectsChange = selectable.has(letter);
         return (
           <span
             key={letter}
+            data-letter={letter}
             className={selectsChange ? 'can-select' : ''}
             onClick={selectsChange ? () => onSelectKey(letter) : undefined}
             style={{
               left: `${(x + 5) * 10}%`,
               top: `${(1.5 - y) * 100 / 3}%`,
               background: color,
-              color: letter === change?.from || letter === change?.to ? '#211832' : '#fff',
+              color: bright ? '#211832' : '#fff',
             }}
           >{letter}</span>
         );
@@ -204,8 +253,34 @@ class KeyboardBoundary extends Component {
   }
 }
 
-export default function Keyboard({ change, relief, reducedMotion, onSelectKey, selectable, onFlatFallback }) {
-  const fallback = <FlatKeyboard change={change} onSelectKey={onSelectKey} selectable={selectable} onFlatFallback={onFlatFallback} />;
+function KeyboardScene({ focus, relief, reducedMotion, onSelectKey, selectable }) {
+  const motion = useKeyMotion(focus, relief, reducedMotion);
+  const path = focus?.change?.path;
+
+  return (
+    <>
+      <Camera relief={relief} reducedMotion={reducedMotion} />
+      <ambientLight intensity={1.48} />
+      <directionalLight position={[-4, 5, 8]} intensity={2.25} />
+      <mesh position={[0, 0, -0.07]} geometry={deckGeometry} dispose={null}>
+        <meshStandardMaterial color="#29233e" roughness={0.9} />
+      </mesh>
+      {keys.map((key) => (
+        <Keycap
+          key={key.letter}
+          {...key}
+          focus={focus}
+          motion={motion}
+          onSelect={selectable.has(key.letter) ? onSelectKey : undefined}
+        />
+      ))}
+      {path && <Path key={path.join('')} path={path} motion={motion} />}
+    </>
+  );
+}
+
+export default function Keyboard({ onFlatFallback, ...props }) {
+  const fallback = <FlatKeyboard {...props} onFlatFallback={onFlatFallback} />;
 
   return (
     <div className="keyboard-stage" aria-hidden="true">
@@ -217,23 +292,7 @@ export default function Keyboard({ change, relief, reducedMotion, onSelectKey, s
           dpr={[1, 1.5]}
           gl={{ alpha: true, antialias: true, powerPreference: 'low-power' }}
         >
-          <Camera relief={relief} reducedMotion={reducedMotion} />
-          <ambientLight intensity={1.48} />
-          <directionalLight position={[-4, 5, 8]} intensity={2.25} />
-          <mesh position={[0, 0, -0.07]} geometry={deckGeometry} dispose={null}>
-            <meshStandardMaterial color="#29233e" roughness={0.9} />
-          </mesh>
-          {keys.map((key) => (
-            <Keycap
-              key={key.letter}
-              {...key}
-              change={change}
-              relief={relief}
-              reducedMotion={reducedMotion}
-              onSelect={selectable.has(key.letter) ? onSelectKey : undefined}
-            />
-          ))}
-          {change && <Path key={change.path.join('')} change={change} relief={relief} reducedMotion={reducedMotion} />}
+          <KeyboardScene {...props} />
         </Canvas>
       </KeyboardBoundary>
     </div>

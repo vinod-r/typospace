@@ -1,6 +1,6 @@
 # Typospace
 
-Explore the words one slip away on a phone keyboard. Enter a starting word to see its ten closest dictionary neighbors, or type a second word for a direct comparison. Select a changed letter to trace its shortest route through the keyboard.
+Explore the words one slip away on a phone keyboard. Enter a starting word to see its ten closest dictionary neighbors. The comparison follows the closest match while the second field is empty. Type a second word to choose your own comparison. The latest letter you type becomes active on the keyboard, and shared letters light up green. Select a changed letter to trace its shortest route through the keyboard.
 
 ## Develop locally
 

@@ -38,7 +38,7 @@ function MethodDialog({ dialog }) {
   );
 }
 
-function WordField({ id, title, value, onChange, icon: Icon }) {
+function WordField({ id, title, value, onChange, icon: Icon, placeholder = 'Type a word', description }) {
   const invalid = Boolean(value.trim() && !normalize(value));
   return (
     <div className="word-field">
@@ -48,8 +48,8 @@ function WordField({ id, title, value, onChange, icon: Icon }) {
         <input
           id={id}
           value={value}
-          onChange={(event) => onChange(event.target.value)}
-          placeholder="Type a word"
+          onChange={(event) => onChange(event.target.value, event.target.selectionStart)}
+          placeholder={placeholder}
           maxLength={48}
           autoCapitalize="characters"
           autoComplete="off"
@@ -57,6 +57,7 @@ function WordField({ id, title, value, onChange, icon: Icon }) {
           spellCheck={false}
           aria-invalid={invalid}
           aria-describedby={invalid ? `${id}-error` : undefined}
+          aria-description={description}
         />
         {value && <button className="clear-button" aria-label={`Clear ${title.toLowerCase()}`} onClick={() => {
           onChange('');
@@ -77,16 +78,18 @@ function WordAlignment({ first, second, result, selected, onSelect }) {
         {[...first].map((letter, index) => {
           const change = changes.get(index);
           const letters = <><span>{letter}</span><span>{second[index]}</span></>;
-          return change ? (
+          return (
             <button
               key={index}
               type="button"
-              className={`letter-column changed ${index === selected ? 'selected' : ''}`}
-              aria-label={`Letter ${index + 1}, ${letter} to ${second[index]}, cost ${change.cost}`}
+              className={`letter-column ${change ? 'changed' : 'matched'} ${index === selected ? 'selected' : ''}`}
+              aria-label={change
+                ? `Letter ${index + 1}, ${letter} to ${second[index]}, cost ${change.cost}`
+                : `Letter ${index + 1}, ${letter} matches, cost 0`}
               aria-pressed={index === selected}
               onClick={() => onSelect(index)}
             >{letters}</button>
-          ) : <span className="letter-column" key={index} aria-hidden="true">{letters}</span>;
+          );
         })}
       </div>
     </div>
@@ -95,8 +98,8 @@ function WordAlignment({ first, second, result, selected, onSelect }) {
 
 export default function App() {
   const [source, setSource] = useState(example.source);
-  const [comparison, setComparison] = useState(example.comparison);
-  const [position, setPosition] = useState(null);
+  const [comparison, setComparison] = useState('');
+  const [selection, setSelection] = useState(null);
   const [relief, setRelief] = useState(true);
   const [flatOnly, setFlatOnly] = useState(false);
   const [dictionary, setDictionary] = useState(null);
@@ -115,34 +118,52 @@ export default function App() {
   }, []);
 
   const first = normalize(source);
-  const second = normalize(comparison);
-  const result = useMemo(() => compareWords(first, second), [first, second]);
   const neighbors = useMemo(() => nearestWords(first, dictionary), [first, dictionary]);
-  const change = result?.changes.find(({ index }) => index === position) ?? result?.changes[0];
+  const closest = neighbors[0]?.word;
+  const autoCompare = !comparison.trim();
+  const second = autoCompare ? (closest ?? '') : normalize(comparison);
+  const result = useMemo(() => compareWords(first, second), [first, second]);
+  const focus = useMemo(() => {
+    const typedWord = selection?.field === 'comparison' ? second : first;
+    const index = selection?.index ?? result?.changes[0]?.index ?? (result ? 0 : undefined);
+    const letter = typedWord[index];
+    if (!letter) return null;
+    const change = result?.changes.find((item) => item.index === index);
+    return { index, letter, change, matched: Boolean(result && !change) };
+  }, [first, second, result, selection]);
+  const change = focus?.change;
   const selectable = new Set(result?.changes.flatMap(({ from, to }) => [from, to]));
   const changedWordOutsideDictionary = dictionary && second && !dictionary.entries.has(second);
   const showingRelief = relief && !flatOnly;
 
-  function updateSource(value) {
-    setSource(value);
-    setPosition(null);
+  function selectTypedLetter(value, caret, field) {
+    const word = normalize(value);
+    const index = Math.min(value.slice(0, caret).trimStart().length, word.length) - 1;
+    setSelection(word && index >= 0 ? { index, field } : null);
   }
 
-  function updateComparison(value) {
+  function updateSource(value, caret = value.length) {
+    setSource(value);
+    selectTypedLetter(value, caret, 'source');
+  }
+
+  function updateComparison(value, caret) {
     setComparison(value);
-    setPosition(null);
+    if (caret !== undefined) selectTypedLetter(value, caret, 'comparison');
+    else setSelection((current) => value || current?.field === 'comparison' ? null : current);
   }
 
   function selectKey(letter) {
     const matches = result?.changes.filter(({ from, to }) => from === letter || to === letter) ?? [];
     if (!matches.length) return;
-    const current = matches.findIndex(({ index }) => index === change?.index);
-    setPosition(matches[(current + 1) % matches.length].index);
+    const current = matches.findIndex(({ index }) => index === focus?.index);
+    setSelection({ index: matches[(current + 1) % matches.length].index, field: 'source' });
   }
 
   function resetExample() {
-    updateSource(example.source);
-    updateComparison(example.comparison);
+    setSource(example.source);
+    setComparison(example.comparison);
+    setSelection(null);
     setRelief(true);
   }
 
@@ -175,7 +196,10 @@ export default function App() {
           <section className="card word-controls" aria-labelledby="word-controls-title">
             <h2 id="word-controls-title"><Search size={19} /> Find a word</h2>
             <WordField id="source-word" title="Starting word" value={source} onChange={updateSource} icon={Search} />
-            <WordField id="compare-word" title="Compare with" value={comparison} onChange={updateComparison} icon={ArrowLeftRight} />
+            <WordField id="compare-word" title="Compare with" value={comparison} onChange={updateComparison} icon={ArrowLeftRight}
+              placeholder={closest ?? 'Closest match'}
+              description={autoCompare && closest ? `Automatically comparing with ${closest}. Type to choose another word.` : undefined}
+            />
             {changedWordOutsideDictionary && <p className="dictionary-note">“{second}” is outside the suggestion dictionary.</p>}
           </section>
 
@@ -226,12 +250,13 @@ export default function App() {
                 </div>
               </div>
               <Suspense fallback={<div className="keyboard-stage keyboard-loading" role="status">Loading keyboard…</div>}>
-                <Keyboard change={change} relief={showingRelief} reducedMotion={reducedMotion} onSelectKey={selectKey} selectable={selectable} onFlatFallback={setFlatOnly} />
+                <Keyboard focus={focus} relief={showingRelief} reducedMotion={reducedMotion} onSelectKey={selectKey} selectable={selectable} onFlatFallback={setFlatOnly} />
               </Suspense>
               <div className="map-footer">
                 <div className="map-legend" aria-hidden="true">
                   <span><i className="source-dot" /> From</span>
                   <span><i className="target-dot" /> To</span>
+                  <span><i className="match-dot" /> Match</span>
                 </div>
                 <span className="height-note"><Layers3 size={15} /> {showingRelief ? 'Height shows proximity' : 'Top-down view'}</span>
               </div>
@@ -241,12 +266,14 @@ export default function App() {
               <div className="comparison-heading">
                 <div>
                   <h2 id="comparison-title">Word comparison</h2>
-                  <p>{change ? 'Select a changed letter to explore its path.' : result ? 'Both words are the same.' : 'Use two words with the same number of letters.'}</p>
+                  <p>{result?.changes.length ? 'Select a letter to explore its position.' : result ? 'Both words are the same.' : 'Use two words with the same number of letters.'}</p>
                 </div>
                 {result && <div className="score" aria-live="polite"><strong>{result.cost}</strong><span>Total cost</span></div>}
               </div>
               {result && <>
-                <WordAlignment first={first} second={second} result={result} selected={change?.index} onSelect={setPosition} />
+                <WordAlignment first={first} second={second} result={result} selected={focus?.index}
+                  onSelect={(index) => setSelection({ index, field: 'source' })}
+                />
                 <div className="comparison-details">
                   <div className="path-readout" aria-live="polite">
                     {change ? <>
@@ -255,7 +282,7 @@ export default function App() {
                         <span key={letter}>{index > 0 && <ArrowRight size={13} aria-label="to" />}{letter}</span>
                       ))}</span>
                       <span className="path-cost">{change.steps} {change.steps === 1 ? 'step' : 'steps'} <b>·</b> cost {change.cost}</span>
-                    </> : <span>No changed letters</span>}
+                    </> : focus?.matched ? <span><strong>{focus.letter}</strong> matches · cost 0</span> : null}
                   </div>
                   <span className="normalized"><strong>{result.normalized.toFixed(2)}</strong> cost / letter</span>
                 </div>

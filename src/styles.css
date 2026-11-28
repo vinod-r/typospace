@@ -147,6 +147,7 @@ h1, h2, p { margin: 0; }
 .map-legend i { display: block; width: 8px; height: 8px; border-radius: 50%; }
 .source-dot { background: #ffa58b; }
 .target-dot { background: #cbbdff; }
+.match-dot { background: #86e6b4; }
 .height-note svg { color: #ba9df8; }
 
 .comparison-card { padding: 21px; min-width: 0; }
@@ -169,8 +170,11 @@ h1, h2, p { margin: 0; }
 .letter-column.changed { background: #f0eaff; color: #5130be; border-color: #ded1fe; }
 .letter-column.changed > span + span { border-color: #ded1fe; }
 .letter-column.changed:hover { border-color: #8d6ff1; }
-.letter-column.selected { border-color: #8d6ff1; box-shadow: 0 0 0 1px #8d6ff1; }
-.letter-column.selected > span:first-child { background: #ffdfd2; color: #6a3022; align-self: stretch; display: grid; place-items: center; border-radius: 7px 7px 0 0; }
+.letter-column.changed.selected { border-color: #8d6ff1; box-shadow: 0 0 0 1px #8d6ff1; }
+.letter-column.changed.selected > span:first-child { background: #ffdfd2; color: #6a3022; align-self: stretch; display: grid; place-items: center; border-radius: 7px 7px 0 0; }
+.letter-column.matched:hover { border-color: #65ad8a; }
+.letter-column.matched.selected { color: #215941; border-color: #65ad8a; background: #ddf6ea; box-shadow: 0 0 0 1px #65ad8a; }
+.letter-column.matched.selected > span + span { border-color: #abd7c1; }
 .comparison-details {
   display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
   border-top: 1px solid #eae5ed; padding-top: 12px; font-size: 12px; color: var(--muted);
