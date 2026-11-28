@@ -5,6 +5,16 @@ import { columnPitch, keyLength, keys, keyTap, keyWidth, rowPitch } from './scor
 
 const keyPositions = keys.map(({ letter, x, y }) => ({ letter, x: x * columnPitch, y: y * rowPitch }));
 const positions = Object.fromEntries(keyPositions.map((key) => [key.letter, key]));
+const keyboardCenterY = -0.54;
+const utilityKeys = [
+  { id: 'shift', label: '⇧', x: -3.56, y: -rowPitch, width: 0.96, height: keyLength },
+  { id: 'delete', label: '⌫', x: 3.49, y: -rowPitch, width: 1.12, height: keyLength },
+  { id: 'numbers', label: '123', x: -3.41, y: -2 * rowPitch, width: 1.3, height: 0.87 },
+  { id: 'space', label: 'space', x: -0.375, y: -2 * rowPitch, width: 4.55, height: 0.87 },
+  { id: 'return', label: 'return', x: 3.035, y: -2 * rowPitch, width: 2.05, height: 0.87 },
+  { id: 'globe', x: -3.57, y: -3.01, width: 0.42, height: 0.42 },
+  { id: 'mic', x: 3.57, y: -3.01, width: 0.42, height: 0.42 },
+];
 const colors = {
   source: '#f6ad68',
   target: '#c2e3ed',
@@ -141,6 +151,68 @@ function keyLabel(letter) {
   const texture = new CanvasTexture(canvas);
   texture.colorSpace = SRGBColorSpace;
   return texture;
+}
+
+function drawUtilityKey({ id, label, width, height }) {
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(width * 120);
+  canvas.height = Math.round(height * 120);
+  const context = canvas.getContext('2d');
+  const { width: w, height: h } = canvas;
+
+  if (label) {
+    context.fillStyle = '#e2e8e2';
+    context.strokeStyle = '#ccd8ce';
+    context.lineWidth = 2;
+    context.beginPath();
+    context.roundRect(2, 2, w - 4, h - 4, 9);
+    context.fill();
+    context.stroke();
+    context.font = id === 'shift' || id === 'delete' ? '38px sans-serif' : '500 28px monospace';
+    context.textAlign = 'center';
+    context.textBaseline = 'middle';
+    context.fillStyle = '#73877c';
+    context.fillText(label, w / 2, h / 2);
+  } else {
+    context.translate(w / 2, h / 2);
+    context.strokeStyle = '#819289';
+    context.lineWidth = 2.7;
+    context.lineCap = 'round';
+    context.beginPath();
+    if (id === 'globe') {
+      context.arc(0, 0, 15, 0, Math.PI * 2);
+      context.moveTo(0, -15);
+      context.ellipse(0, 0, 6.5, 15, 0, -Math.PI / 2, Math.PI * 1.5);
+      context.moveTo(-15, 0);
+      context.lineTo(15, 0);
+    } else {
+      context.roundRect(-5.5, -15, 11, 22, 5.5);
+      context.moveTo(-10, -2);
+      context.lineTo(-10, 1);
+      context.arc(0, 1, 10, Math.PI, 0, true);
+      context.lineTo(10, -2);
+      context.moveTo(0, 11);
+      context.lineTo(0, 16);
+    }
+    context.stroke();
+  }
+  return canvas;
+}
+
+function UtilityKeys() {
+  const textures = useMemo(() => utilityKeys.map((key) => {
+    const texture = new CanvasTexture(drawUtilityKey(key));
+    texture.colorSpace = SRGBColorSpace;
+    return texture;
+  }), []);
+  useEffect(() => () => textures.forEach((texture) => texture.dispose()), [textures]);
+
+  return utilityKeys.map(({ id, x, y, width, height }, index) => (
+    <mesh key={id} name={id} position={[x, y, 0.008]} raycast={() => null}>
+      <planeGeometry args={[width, height]} />
+      <meshBasicMaterial map={textures[index]} transparent depthWrite={false} toneMapped={false} />
+    </mesh>
+  ));
 }
 
 function keyShadow() {
@@ -331,7 +403,7 @@ function Camera() {
     const width = Number(framing.getPropertyValue('--keyboard-view-width'));
     const height = Number(framing.getPropertyValue('--keyboard-view-height'));
     camera.zoom = Math.min(size.width / width, size.height / height);
-    camera.lookAt(0, 0, 0);
+    camera.lookAt(0, keyboardCenterY, 0);
     camera.updateMatrixWorld();
     camera.updateProjectionMatrix();
     invalidate();
@@ -340,12 +412,22 @@ function Camera() {
   return null;
 }
 
+function flatPlacement(x, y, width, height) {
+  return {
+    left: `${50 + x * 100 / 8.55}%`,
+    top: `${(1.68 - y) * 100 / 5.2}%`,
+    width: `${width * 100 / 8.55}%`,
+    height: `${height * 100 / 5.2}%`,
+  };
+}
+
 function FlatKeyboard({ focus, reducedMotion, onSelectKey, selectable }) {
   const deck = useRef(null);
+  const utilityImages = useMemo(() => utilityKeys.map((key) => drawUtilityKey(key).toDataURL()), []);
 
   useLayoutEffect(() => {
     if (!focus || reducedMotion) return;
-    const pulses = Array.from(deck.current.children, (element) => {
+    const pulses = Array.from(deck.current.querySelectorAll('[data-letter]'), (element) => {
       const { strength, delay } = waveFor(element.dataset.letter, focus);
       return element.animate([
         { scale: 1 },
@@ -358,7 +440,7 @@ function FlatKeyboard({ focus, reducedMotion, onSelectKey, selectable }) {
 
   return (
     <div className="flat-keyboard" ref={deck} aria-hidden="true">
-      {keys.map(({ letter, x, y }) => {
+      {keyPositions.map(({ letter, x, y }) => {
         const color = appearance(letter, focus);
         const selectsChange = selectable.has(letter);
         return (
@@ -368,13 +450,15 @@ function FlatKeyboard({ focus, reducedMotion, onSelectKey, selectable }) {
             className={selectsChange ? 'can-select' : ''}
             onClick={selectsChange ? () => onSelectKey(letter) : undefined}
             style={{
-              left: `${(x + 5) * 10}%`,
-              top: `${(1.5 - y) * 100 / 3}%`,
+              ...flatPlacement(x, y, keyWidth, keyLength),
               background: color ?? 'transparent',
             }}
           >{letter}</span>
         );
       })}
+      {utilityKeys.map(({ id, x, y, width, height }, index) => (
+        <img key={id} src={utilityImages[index]} className="utility-key" style={flatPlacement(x, y, width, height)} alt="" />
+      ))}
     </div>
   );
 }
@@ -431,6 +515,7 @@ function KeyboardScene({ focus, reducedMotion, onSelectKey, selectable }) {
   return (
     <>
       <Camera />
+      <UtilityKeys />
       {keyPositions.map((key) => (
         <Keycap
           key={key.letter}
@@ -456,7 +541,7 @@ export default function Keyboard(props) {
       <KeyboardBoundary fallback={fallback}>
         <Canvas
           orthographic
-          camera={{ position: [0, -7.5, 15], near: 0.1, far: 50 }}
+          camera={{ position: [0, -7.5 + keyboardCenterY, 15], near: 0.1, far: 50 }}
           frameloop="demand"
           dpr={[1, 1.5]}
           gl={{ alpha: true, antialias: true, powerPreference: 'low-power' }}
