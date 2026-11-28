@@ -1,11 +1,9 @@
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Component, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
-import { CanvasTexture, MathUtils, SRGBColorSpace, Vector3 } from 'three';
+import { CanvasTexture, Color, MathUtils, SRGBColorSpace, Vector3 } from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { keyPath, keys, typoRadius } from './scoring';
+import { columnPitch, keys, keyTap, rowPitch } from './scoring';
 
-const columnPitch = 0.81;
-const rowPitch = 1.11;
 const keyPositions = keys.map(({ letter, x, y }) => ({ letter, x: x * columnPitch, y: y * rowPitch }));
 const positions = Object.fromEntries(keyPositions.map((key) => [key.letter, key]));
 const colors = {
@@ -20,17 +18,16 @@ const capGeometry = new RoundedBoxGeometry(0.72, 1.03, 1, 3, 0.10);
 const deckGeometry = new RoundedBoxGeometry(8.40, 3.62, 0.16, 3, 0.07);
 const capBase = 0.04;
 
+const restingColor = new Color(colors.resting);
+const nearbyColor = new Color(colors.near);
 const baseHeight = 0.20;
 const pulseDuration = 0.40;
 
 function waveFor(letter, focus) {
   if (!focus) return { strength: 0, delay: 0 };
-  const steps = keyPath(focus.letter, letter).length - 1;
-  if (steps > typoRadius) return { strength: 0, delay: 0 };
-  return {
-    strength: Math.exp(-0.32 * steps * (steps + 1)),
-    delay: steps * 0.032,
-  };
+  const tap = keyTap(focus.letter, letter);
+  if (tap.likelihood === null) return { strength: 0, delay: 0 };
+  return { strength: tap.likelihood, delay: tap.distance * 0.032 };
 }
 
 function appearance(letter, focus) {
@@ -40,8 +37,8 @@ function appearance(letter, focus) {
   if (change?.from === letter) return { color: colors.source, bright: true };
   if (change?.to === letter) return { color: colors.target, bright: true };
   if (focus?.letter === letter) return { color: colors.source, bright: true };
-  const near = strength > 0.4 || (change?.cost != null && change.path.includes(letter));
-  return { color: near ? colors.near : colors.resting, bright: false, near };
+  const color = restingColor.clone().lerp(nearbyColor, strength).getStyle();
+  return { color, bright: false, near: strength > 0.3 };
 }
 
 function useKeyMotion(focus, relief, reducedMotion) {
@@ -140,8 +137,8 @@ function Keycap({ letter, x, y, focus, motion, onSelect }) {
   );
 }
 
-function Path({ path, motion }) {
-  const segments = useRef([]);
+function KeyConnection({ from, to, motion }) {
+  const connection = useRef();
   const start = useMemo(() => new Vector3(), []);
   const end = useMemo(() => new Vector3(), []);
   const vector = useMemo(() => new Vector3(), []);
@@ -154,24 +151,21 @@ function Path({ path, motion }) {
   }
 
   useFrame(() => {
-    placePoint(start, path[0]);
-    for (let index = 1; index < path.length; index++) {
-      placePoint(end, path[index]);
-      const mesh = segments.current[index - 1];
-      vector.subVectors(end, start);
-      mesh.position.copy(start).lerp(end, 0.5);
-      mesh.scale.y = vector.length();
-      mesh.quaternion.setFromUnitVectors(up, vector.normalize());
-      start.copy(end);
-    }
+    placePoint(start, from);
+    placePoint(end, to);
+    const mesh = connection.current;
+    vector.subVectors(end, start);
+    mesh.position.copy(start).lerp(end, 0.5);
+    mesh.scale.y = vector.length();
+    mesh.quaternion.setFromUnitVectors(up, vector.normalize());
   });
 
-  return path.slice(1).map((letter, index) => (
-    <mesh key={letter} ref={(element) => { segments.current[index] = element; }}>
+  return (
+    <mesh ref={connection}>
       <cylinderGeometry args={[0.019, 0.019, 1, 8]} />
       <meshBasicMaterial color={colors.path} toneMapped={false} />
     </mesh>
-  ));
+  );
 }
 
 function Camera({ relief, reducedMotion }) {
@@ -260,7 +254,6 @@ class KeyboardBoundary extends Component {
 function KeyboardScene({ focus, relief, reducedMotion, onSelectKey, selectable }) {
   const motion = useKeyMotion(focus, relief, reducedMotion);
   const change = focus?.change;
-  const path = change?.cost != null ? change.path : null;
 
   return (
     <>
@@ -279,7 +272,7 @@ function KeyboardScene({ focus, relief, reducedMotion, onSelectKey, selectable }
           onSelect={selectable.has(key.letter) ? onSelectKey : undefined}
         />
       ))}
-      {path && <Path key={path.join('')} path={path} motion={motion} />}
+      {change && change.likelihood !== null && <KeyConnection from={change.from} to={change.to} motion={motion} />}
     </>
   );
 }

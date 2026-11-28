@@ -1,5 +1,7 @@
 export const rows = ['QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM'];
 export const typoRadius = 4;
+export const columnPitch = 0.81;
+export const rowPitch = 1.11;
 const offsets = [0, 0.5, 1.25];
 
 export const keys = rows.flatMap((row, rowIndex) =>
@@ -10,47 +12,33 @@ export const keys = rows.flatMap((row, rowIndex) =>
   })),
 );
 
-const adjacency = Object.fromEntries(keys.map((key) => [
-  key.letter,
-  keys.filter((other) => {
-    const dx = Math.abs(key.x - other.x);
-    const dy = Math.abs(key.y - other.y);
-    return (dy === 0 && dx === 1) || (dy === 1 && dx <= 0.75);
-  }).map(({ letter }) => letter),
-]));
+// Keep squared distances in fixed units so symmetric keyboard layouts have stable ties.
+const distanceScale = 10_000;
+const radiusSquared = typoRadius ** 2 * distanceScale;
+const likelihoodFromCost = (cost) => Math.exp(-cost / (2 * distanceScale));
 
-const paths = Object.fromEntries(keys.map(({ letter }) => {
-  const found = { [letter]: [letter] };
-  const queue = [letter];
-  for (const current of queue) {
-    for (const neighbor of adjacency[current]) {
-      if (found[neighbor]) continue;
-      found[neighbor] = [...found[current], neighbor];
-      queue.push(neighbor);
-    }
-  }
-  return [letter, found];
-}));
+const tapModel = Object.fromEntries(keys.map(({ letter, x, y }) => [
+  letter,
+  Object.fromEntries(keys.map((target) => {
+    const dx = x - target.x;
+    const dy = (y - target.y) * rowPitch / columnPitch;
+    const cost = Math.round((dx ** 2 + dy ** 2) * distanceScale);
+    return [target.letter, {
+      cost,
+      distance: Math.sqrt(cost / distanceScale),
+      likelihood: cost <= radiusSquared ? likelihoodFromCost(cost) : null,
+    }];
+  })),
+]));
 
 export function normalize(word) {
   const cleaned = word.trim();
   return /^[a-z]+$/i.test(cleaned) ? cleaned.toUpperCase() : '';
 }
 
-export function keyPath(from, to) {
-  return paths[from][to];
+export function keyTap(from, to) {
+  return tapModel[from][to];
 }
-
-const costScale = 100;
-const substitutionCosts = Object.fromEntries(keys.map(({ letter }) => [
-  letter,
-  Object.fromEntries(keys.map(({ letter: target }) => {
-    const steps = keyPath(letter, target).length - 1;
-    if (steps > typoRadius) return [target, null];
-    const surcharge = Math.round(50 * (steps - 1) / (steps + 1));
-    return [target, steps === 0 ? 0 : costScale + surcharge];
-  })),
-]));
 
 export function compareWords(first, second) {
   if (!first || !second || first.length !== second.length) return null;
@@ -61,14 +49,12 @@ export function compareWords(first, second) {
     const from = first[index];
     const to = second[index];
     if (from === to) continue;
-    const path = keyPath(from, to);
-    const steps = path.length - 1;
-    const weight = substitutionCosts[from][to];
-    changes.push({ index, from, to, path, steps, cost: weight === null ? null : weight / costScale });
-    cost += weight ?? 0;
+    const tap = keyTap(from, to);
+    changes.push({ index, from, to, distance: tap.distance, likelihood: tap.likelihood });
+    cost += tap.cost;
   }
-  if (changes.some((change) => change.cost === null)) return { changes, cost: null, normalized: null };
-  return { changes, cost: cost / costScale, normalized: cost / (costScale * first.length) };
+  const outsideRadius = changes.some((change) => change.likelihood === null);
+  return { changes, likelihood: outsideRadius ? null : likelihoodFromCost(cost) };
 }
 
 export function makeDictionary(text) {
@@ -92,9 +78,9 @@ export function nearestWords(word, dictionary, limit = 10) {
     if (candidate === word) continue;
     let cost = 0;
     for (let index = 0; index < word.length; index++) {
-      const weight = substitutionCosts[word[index]][candidate[index]];
-      if (weight === null) continue candidates;
-      cost += weight;
+      const tap = keyTap(word[index], candidate[index]);
+      if (tap.likelihood === null) continue candidates;
+      cost += tap.cost;
     }
     const position = best.findIndex((item) =>
       cost < item.cost || (cost === item.cost && candidate < item.word),
@@ -103,5 +89,5 @@ export function nearestWords(word, dictionary, limit = 10) {
     else if (best.length < limit) best.push({ word: candidate, cost });
     if (best.length > limit) best.pop();
   }
-  return best.map(({ word, cost }) => ({ word, cost: cost / costScale }));
+  return best.map(({ word, cost }) => ({ word, likelihood: likelihoodFromCost(cost) }));
 }

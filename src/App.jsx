@@ -5,6 +5,11 @@ import { compareWords, nearestWords, normalize, typoRadius } from './scoring';
 
 const Keyboard = lazy(() => import('./Keyboard'));
 const example = { source: 'SPACES', comparison: 'SLAVES' };
+const percentage = new Intl.NumberFormat('en', { style: 'percent', maximumFractionDigits: 2 });
+
+function formatLikelihood(likelihood) {
+  return likelihood > 0 && likelihood < 0.0001 ? '<0.01%' : percentage.format(likelihood);
+}
 
 function useReducedMotion() {
   const [reduced, setReduced] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -24,16 +29,10 @@ function MethodDialog({ dialog }) {
         <h2 id="method-title">How it works</h2>
         <form method="dialog"><button className="icon-button" aria-label="Close"><X size={19} /></button></form>
       </div>
-      <p>Typospace compares words of the same length on a staggered mobile QWERTY layout. Each changed letter follows the shortest route between the two keys.</p>
-      <dl className="method-costs">
-        <div><dt>1 key step</dt><dd>1 point</dd></div>
-        <div><dt>2 key steps</dt><dd>1.17 points</dd></div>
-        <div><dt>3 key steps</dt><dd>1.25 points</dd></div>
-        <div><dt>4 key steps</dt><dd>1.30 points</dd></div>
-      </dl>
-      <p>Every substitution must be within {typoRadius} key steps to qualify as a typo. A direct comparison still shows out-of-range letters and their distances. Eligible substitutions cost one point plus a small surcharge for distance. Total cost ranks same-length neighbors, and cost per letter accounts for word length.</p>
-      <p>Key height shows relative proximity to the selected starting letter. The model uses keyboard geometry and has no access to real touch data.</p>
-      <p>Suggestions use <a href={dictionaryCopyright} target="_blank" rel="noreferrer">SCOWL English word lists</a> and a curated set of modern slang. You can compare any two equally long strings of A–Z letters.</p>
+      <p>Each letter you type is treated as a tap at that key’s center. Keys closer to the tap get more weight, and keys beyond {typoRadius} key spacings fall outside the bubble.</p>
+      <p>Typospace checks every same-length dictionary word and multiplies the weights for its letters. The percentages are relative to perfectly centered taps, which score 100%. They are model scores based on the keyboard layout.</p>
+      <p>Key height shows the weight for the selected tap. Manual comparisons can also show keys outside the bubble.</p>
+      <p>Suggestions use <a href={dictionaryCopyright} target="_blank" rel="noreferrer">SCOWL English word lists</a> and a curated set of modern slang.</p>
     </dialog>
   );
 }
@@ -84,8 +83,8 @@ function WordAlignment({ first, second, result, selected, onSelect }) {
               type="button"
               className={`letter-column ${change ? 'changed' : 'matched'} ${index === selected ? 'selected' : ''}`}
               aria-label={change
-                ? `Letter ${index + 1}, ${letter} to ${second[index]}, ${change.cost === null ? 'outside typo radius' : `cost ${change.cost}`}`
-                : `Letter ${index + 1}, ${letter} matches, cost 0`}
+                ? `Letter ${index + 1}, ${letter} to ${second[index]}, ${change.likelihood === null ? 'outside tap radius' : `${formatLikelihood(change.likelihood)} relative likelihood`}`
+                : `Letter ${index + 1}, ${letter} matches`}
               aria-pressed={index === selected}
               onClick={() => onSelect(index)}
             >{letters}</button>
@@ -132,7 +131,6 @@ export default function App() {
     return { index, letter, change, matched: Boolean(result && !change) };
   }, [first, second, result, selection]);
   const change = focus?.change;
-  const inspectedKeys = change?.cost === null ? [change.from, change.to] : change?.path;
   const selectable = new Set(result?.changes.flatMap(({ from, to }) => [from, to]));
   const changedWordOutsideDictionary = dictionary && second && !dictionary.entries.has(second);
   const showingRelief = relief && !flatOnly;
@@ -214,14 +212,14 @@ export default function App() {
             </div>
             {neighbors.length ? (
               <>
-                <div className="neighbor-columns" aria-hidden="true"><span>WORD</span><span>COST</span></div>
+                <div className="neighbor-columns" aria-hidden="true"><span>WORD</span><span>LIKELIHOOD</span></div>
                 <ol className="neighbor-list">
-                  {neighbors.map(({ word, cost }, index) => (
+                  {neighbors.map(({ word, likelihood }, index) => (
                     <li key={word}>
-                      <button className={word === second ? 'active' : ''} aria-label={`${word}, cost ${cost}`} aria-pressed={word === second} onClick={() => updateComparison(word)}>
+                      <button className={word === second ? 'active' : ''} aria-label={`${word}, ${formatLikelihood(likelihood)} relative likelihood`} aria-pressed={word === second} onClick={() => updateComparison(word)}>
                         <span className="rank">{String(index + 1).padStart(2, '0')}</span>
                         <span className="neighbor-word">{word}</span>
-                        <span className="neighbor-cost">{cost}</span>
+                        <span className="neighbor-likelihood">{formatLikelihood(likelihood)}</span>
                         <ArrowUpRight className="neighbor-arrow" size={14} />
                       </button>
                     </li>
@@ -232,7 +230,7 @@ export default function App() {
               <p className="neighbor-empty" role="status">
                 {dictionaryError ? 'The word list could not load. Direct comparison is available.' :
                   !dictionary ? 'Loading the word list…' :
-                  first ? `No words of this length within ${typoRadius} key steps per letter.` :
+                  first ? 'No other words fit these tap bubbles.' :
                   'Try a word like SPACES or RIZZ.'}
               </p>
             )}
@@ -259,7 +257,7 @@ export default function App() {
                   <span><i className="target-dot" /> To</span>
                   <span><i className="match-dot" /> Match</span>
                 </div>
-                <span className="height-note"><Layers3 size={15} /> {showingRelief ? 'Height shows proximity' : 'Top-down view'}</span>
+                <span className="height-note"><Layers3 size={15} /> {showingRelief ? 'Height shows likelihood' : 'Top-down view'}</span>
               </div>
             </section>
 
@@ -272,8 +270,8 @@ export default function App() {
                     : result ? 'Both words are the same.' : 'Enter two words of the same length to compare them.'}</p>
                 </div>
                 {result && (
-                  <div className={`score ${result.cost === null ? 'outside' : ''}`} aria-live="polite">
-                    {result.cost === null ? <span>Outside typo radius</span> : <><strong>{result.cost}</strong><span>Total cost</span></>}
+                  <div className={`score ${result.likelihood === null ? 'outside' : ''}`} aria-live="polite">
+                    {result.likelihood === null ? <span>Outside tap radius</span> : <><strong>{formatLikelihood(result.likelihood)}</strong><span>Relative likelihood</span></>}
                   </div>
                 )}
               </div>
@@ -285,15 +283,13 @@ export default function App() {
                   <div className="path-readout" aria-live="polite">
                     {change ? <>
                       <CornerDownRight className="path-icon" size={17} aria-hidden="true" />
-                      <span className="path-letters">{inspectedKeys.map((letter, index) => (
-                        <span key={letter}>{index > 0 && <ArrowRight size={13} aria-label="to" />}{letter}</span>
-                      ))}</span>
-                      <span className="path-cost">
-                        {change.steps} {change.steps === 1 ? 'step' : 'steps'} <b>·</b> {change.cost === null ? `limit ${typoRadius}` : `cost ${change.cost}`}
+                      <span className="path-letters">{change.from} <ArrowRight size={13} aria-label="to" /> {change.to}</span>
+                      <span className="tap-detail">
+                        {Number(change.distance.toFixed(2))} key {change.distance === 1 ? 'spacing' : 'spacings'} <b>·</b>{' '}
+                        {change.likelihood === null ? `limit ${typoRadius}` : `${formatLikelihood(change.likelihood)} relative likelihood`}
                       </span>
-                    </> : focus?.matched ? <span><strong>{focus.letter}</strong> matches · cost 0</span> : null}
+                    </> : focus?.matched ? <span><strong>{focus.letter}</strong> matches · 100% relative likelihood</span> : null}
                   </div>
-                  {result.normalized !== null && <span className="normalized"><strong>{result.normalized.toFixed(2)}</strong> cost / letter</span>}
                 </div>
               </>}
             </section>
