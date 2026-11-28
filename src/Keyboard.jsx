@@ -1,6 +1,6 @@
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Component, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
-import { BufferGeometry, CanvasTexture, Color, CylinderGeometry, Float32BufferAttribute, MathUtils, SRGBColorSpace, Vector3 } from 'three';
+import { Box3, BufferGeometry, CanvasTexture, Color, CylinderGeometry, Float32BufferAttribute, MathUtils, Ray, SRGBColorSpace, Vector3 } from 'three';
 import { columnPitch, keyLength, keys, keyTap, keyWidth, rowPitch } from './scoring';
 
 const keyPositions = keys.map(({ letter, x, y }) => ({ letter, x: x * columnPitch, y: y * rowPitch }));
@@ -208,50 +208,40 @@ function Keycap({ letter, x, y, focus, motion, onSelect, pageColor, shadeCap, sh
 const pathRadius = 0.022;
 const pathInset = 0.08;
 const endpointLift = 0.14;
-
-function overlapAlongPath(start, delta, key, scale) {
-  let enter = 0;
-  let exit = 1;
-  for (const axis of ['x', 'y']) {
-    const extent = footHalfSize[axis] * scale + pathRadius;
-    const offset = key[axis] - start[axis];
-    const direction = delta[axis];
-    if (direction === 0) {
-      if (Math.abs(offset) > extent) return null;
-      continue;
-    }
-    const center = offset / direction;
-    const halfSpan = extent / Math.abs(direction);
-    enter = Math.max(enter, center - halfSpan);
-    exit = Math.min(exit, center + halfSpan);
-    if (enter > exit) return null;
-  }
-  return [enter, exit];
-}
-
-function arcAt(t) {
-  return 4 * t * (1 - t);
-}
+const pathSegments = 24;
 
 function KeyConnection({ from, to, motion }) {
-  const connection = useRef();
   const fromOrb = useRef();
   const toOrb = useRef();
-  const start = useMemo(() => new Vector3(), []);
-  const end = useMemo(() => new Vector3(), []);
-  const delta = useMemo(() => new Vector3(), []);
-  const geometry = useMemo(() => new CylinderGeometry(pathRadius, pathRadius, 1, 10, 24), []);
+  const geometry = useMemo(() => new CylinderGeometry(pathRadius, pathRadius, 1, 10, pathSegments), []);
   const rest = useMemo(() => geometry.getAttribute('position').clone(), [geometry]);
+  const scratch = useMemo(() => ({
+    points: Array.from({ length: pathSegments + 1 }, () => new Vector3()),
+    depth: new Float32Array(pathSegments + 1),
+    side: Array.from({ length: pathSegments + 1 }, () => new Vector3()),
+    bounds: keyPositions.map(() => new Box3()),
+    right: new Vector3(),
+    up: new Vector3(),
+    towardCamera: new Vector3(),
+    delta: new Vector3(),
+    bow: new Vector3(),
+    hit: new Vector3(),
+    ray: new Ray(),
+  }), []);
 
   useEffect(() => () => geometry.dispose(), [geometry]);
 
-  useFrame(() => {
+  useFrame(({ camera }) => {
+    const { points, depth, side, bounds, right, up, towardCamera, delta, bow, hit, ray } = scratch;
+    camera.matrixWorld.extractBasis(right, up, towardCamera);
     const keys = motion.current.keys;
     const source = positions[from];
     const candidate = positions[to];
     const targetScale = keys[to].scale;
     const insetX = topHalfSize.x * targetScale - pathInset;
     const insetY = topHalfSize.y * targetScale - pathInset;
+    const start = points[0];
+    const end = points[pathSegments];
     start.set(source.x, source.y, keys[from].height + endpointLift);
     end.set(
       MathUtils.clamp(source.x, candidate.x - insetX, candidate.x + insetX),
@@ -260,37 +250,65 @@ function KeyConnection({ from, to, motion }) {
     );
     delta.subVectors(end, start);
 
-    let lift = 0.12;
-    for (const key of keyPositions) {
-      const { height, scale } = keys[key.letter];
-      const overlap = overlapAlongPath(start, delta, key, scale);
-      if (!overlap) continue;
-      // The arch is concave, so checking both ends of the overlap clears the whole key.
-      for (const t of overlap) {
-        if (t <= 0 || t >= 1) continue;
-        const clearance = height + pathRadius + 0.045;
-        lift = Math.max(lift, (clearance - MathUtils.lerp(start.z, end.z, t)) / arcAt(t));
+    // Bend in the camera plane so vertically aligned keys still have a visible curve.
+    const dx = delta.dot(right);
+    const dy = delta.dot(up);
+    const length = Math.hypot(dx, dy);
+    const vertical = MathUtils.smoothstep(Math.abs(dy) / length, 0.65, 0.95);
+    const bend = MathUtils.lerp(0.065, MathUtils.clamp(length * 0.16, 0.11, 0.32), vertical);
+    bow.copy(right).multiplyScalar(-dy).addScaledVector(up, dx).normalize();
+    const inward = start.x + end.x > 0 ? -1 : 1;
+    if ((vertical > 0.5 ? bow.dot(right) * inward : bow.dot(up)) < 0) bow.negate();
+
+    keyPositions.forEach(({ letter, x, y }, index) => {
+      const { height, scale } = keys[letter];
+      const halfWidth = footHalfSize.x * scale + pathRadius;
+      const halfLength = footHalfSize.y * scale + pathRadius;
+      bounds[index].min.set(x - halfWidth, y - halfLength, 0);
+      bounds[index].max.set(x + halfWidth, y + halfLength, height);
+    });
+
+    // Move the curve toward the camera only where it needs to clear a cap.
+    // This preserves the on-screen curve, including its endpoints.
+    ray.direction.copy(towardCamera).negate();
+    for (let index = 1; index < pathSegments; index++) {
+      const t = index / pathSegments;
+      const point = points[index].lerpVectors(start, end, t).addScaledVector(bow, bend * 4 * t * (1 - t));
+      ray.origin.copy(point).addScaledVector(towardCamera, 5);
+      depth[index] = 0;
+      for (const box of bounds) {
+        if (ray.intersectBox(box, hit)) {
+          depth[index] = Math.max(depth[index], hit.sub(point).dot(towardCamera) + pathRadius + 0.04);
+        }
       }
+    }
+    for (let index = 1; index < pathSegments; index++) {
+      const lift = Math.max(depth[index], depth[index - 1] * 0.65, depth[index + 1] * 0.65);
+      points[index].addScaledVector(towardCamera, lift);
+    }
+
+    for (let index = 0; index <= pathSegments; index++) {
+      delta.subVectors(points[Math.min(index + 1, pathSegments)], points[Math.max(index - 1, 0)]);
+      side[index].crossVectors(delta, towardCamera).normalize();
     }
 
     const vertices = geometry.getAttribute('position');
     for (let index = 0; index < vertices.count; index++) {
-      const t = rest.getY(index) + 0.5;
-      vertices.setZ(index, rest.getZ(index) + MathUtils.lerp(start.z, end.z, t) + lift * arcAt(t));
+      const ring = Math.round((rest.getY(index) + 0.5) * pathSegments);
+      const point = hit.copy(points[ring])
+        .addScaledVector(side[ring], rest.getX(index))
+        .addScaledVector(towardCamera, rest.getZ(index));
+      vertices.setXYZ(index, point.x, point.y, point.z);
     }
     vertices.needsUpdate = true;
 
-    const mesh = connection.current;
-    mesh.position.set(start.x + delta.x / 2, start.y + delta.y / 2, 0);
-    mesh.scale.y = Math.hypot(delta.x, delta.y);
-    mesh.rotation.z = Math.atan2(delta.y, delta.x) - Math.PI / 2;
     fromOrb.current.position.copy(start);
     toOrb.current.position.copy(end);
   });
 
   return (
     <>
-      <mesh ref={connection} geometry={geometry} frustumCulled={false}>
+      <mesh geometry={geometry} frustumCulled={false}>
         <meshBasicMaterial color={colors.path} toneMapped={false} />
       </mesh>
       <mesh ref={fromOrb}>
@@ -314,6 +332,7 @@ function Camera() {
     const height = Number(framing.getPropertyValue('--keyboard-view-height'));
     camera.zoom = Math.min(size.width / width, size.height / height);
     camera.lookAt(0, 0, 0);
+    camera.updateMatrixWorld();
     camera.updateProjectionMatrix();
     invalidate();
   }, [camera, gl, size, invalidate]);
