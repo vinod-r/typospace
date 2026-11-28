@@ -7,11 +7,11 @@ import { columnPitch, keyLength, keys, keyTap, keyWidth, rowPitch } from './scor
 const keyPositions = keys.map(({ letter, x, y }) => ({ letter, x: x * columnPitch, y: y * rowPitch }));
 const positions = Object.fromEntries(keyPositions.map((key) => [key.letter, key]));
 const colors = {
-  resting: '#595378',
-  near: '#8a71f1',
-  source: '#ffa58b',
-  target: '#cbbdff',
-  match: '#86e6b4',
+  resting: '#47575b',
+  near: '#7c9fa2',
+  source: '#f6ad68',
+  target: '#c2e3ed',
+  match: '#9bddad',
   path: '#9be9fa',
   pathEnds: '#e5fcff',
 };
@@ -127,7 +127,7 @@ function Keycap({ letter, x, y, focus, motion, onSelect }) {
         <planeGeometry args={[0.54, 0.54]} />
         <meshBasicMaterial
           map={texture}
-          color={bright ? '#211832' : '#fffaff'}
+          color={bright ? '#192b2d' : '#f1f4ee'}
           transparent
           opacity={bright || near ? 1 : 0.79}
           depthWrite={false}
@@ -283,7 +283,7 @@ function FlatKeyboard({ focus, reducedMotion, onSelectKey, selectable }) {
               left: `${(x + 5) * 10}%`,
               top: `${(1.5 - y) * 100 / 3}%`,
               background: color,
-              color: bright ? '#211832' : '#fff',
+              color: bright ? '#192b2d' : '#f1f4ee',
             }}
           >{letter}</span>
         );
@@ -314,7 +314,7 @@ function KeyboardScene({ focus, reducedMotion, onSelectKey, selectable }) {
       <ambientLight intensity={1.48} />
       <directionalLight position={[-4, 5, 8]} intensity={2.25} />
       <mesh position={[0, 0, -0.07]} geometry={deckGeometry} dispose={null}>
-        <meshStandardMaterial color="#29233e" roughness={0.9} />
+        <meshStandardMaterial color="#304145" roughness={0.9} />
       </mesh>
       {keyPositions.map((key) => (
         <Keycap

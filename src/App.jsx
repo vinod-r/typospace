@@ -1,4 +1,4 @@
-import { ArrowLeftRight, ArrowRight, ArrowUpRight, CornerDownRight, Search, X } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, X } from 'lucide-react';
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { compareWords, nearestWords, normalize, typoRadius } from './scoring';
 
@@ -20,13 +20,12 @@ function useReducedMotion() {
   return reduced;
 }
 
-function WordField({ id, title, value, onChange, icon: Icon, placeholder = 'Type here', description }) {
+function WordField({ id, title, value, onChange, placeholder = 'Type a word', description }) {
   const invalid = Boolean(value.trim() && !normalize(value));
   return (
     <div className="word-field">
       <label htmlFor={id}>{title}</label>
       <div className="input-wrap">
-        <Icon size={17} strokeWidth={1.8} aria-hidden="true" />
         <input
           id={id}
           value={value}
@@ -56,7 +55,7 @@ function WordAlignment({ first, second, result, selected, onSelect }) {
   return (
     <div className="alignment-scroll">
       <div className="alignment" aria-label={`Letter comparison between ${first} and ${second}`}>
-        <div className="alignment-labels" aria-hidden="true"><span>FROM</span><span>TO</span></div>
+        <div className="alignment-labels" aria-hidden="true"><span>From</span><span>To</span></div>
         {[...first].map((letter, index) => {
           const change = changes.get(index);
           const letters = <><span>{letter}</span><span>{second[index]}</span></>;
@@ -140,117 +139,98 @@ export default function App() {
 
   return (
     <>
-      <header className="site-header">
-        <div className="page-width header-inner">
-          <a className="brand" href="./" aria-label="Typospace home">
-            <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" width="36" height="36" />
-            <span>typospace<span className="brand-dot">.</span></span>
-          </a>
-        </div>
+      <header className="site-header page-width">
+        <h1><img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" width="48" height="48" /> Typospace</h1>
+        <p>Explore typos on a phone keyboard.</p>
+        <a className="repository-link" href="https://github.com/vinod-r/typospace" target="_blank" rel="noreferrer">
+          GitHub <ArrowUpRight size={15} aria-hidden="true" />
+        </a>
       </header>
 
-      <main className="page-width">
-        <section className="hero" aria-labelledby="page-title">
-          <h1 id="page-title">Words within <em>reach.</em></h1>
-          <p>Explore the words one slip away on a phone keyboard.</p>
+      <main className="workspace page-width">
+        <section className="word-controls" aria-label="Words to compare">
+          <WordField id="source-word" title="Starting word" value={source} onChange={updateSource} />
+          <WordField id="compare-word" title="Compare with" value={comparison} onChange={updateComparison}
+            placeholder={closest ?? 'Optional'}
+            description={autoCompare && closest ? `Automatically comparing with ${closest}. Type to choose another word.` : undefined}
+          />
+          {changedWordOutsideDictionary && <p className="dictionary-note">“{second}” is outside the suggestion dictionary.</p>}
         </section>
 
-        <div className="workspace">
-          <section className="card word-controls" aria-labelledby="word-controls-title">
-            <h2 id="word-controls-title"><Search size={19} /> Find a word</h2>
-            <WordField id="source-word" title="Starting word" value={source} onChange={updateSource} icon={Search} />
-            <WordField id="compare-word" title="Compare with" value={comparison} onChange={updateComparison} icon={ArrowLeftRight}
-              placeholder={closest ?? 'Optional'}
-              description={autoCompare && closest ? `Automatically comparing with ${closest}. Type to choose another word.` : undefined}
-            />
-            {changedWordOutsideDictionary && <p className="dictionary-note">“{second}” is outside the suggestion dictionary.</p>}
-          </section>
+        <section className="suggestions" aria-labelledby="neighbors-title">
+          <h2 id="neighbors-title">Nearest neighbors</h2>
+          {neighbors.length ? (
+            <>
+              <div className="neighbor-columns" aria-hidden="true"><span>Word</span><span>Relative likelihood</span></div>
+              <ol className="neighbor-list" role="list">
+                {neighbors.map(({ word, likelihood }) => (
+                  <li key={word}>
+                    <button aria-label={`${word}, ${formatLikelihood(likelihood)} relative likelihood`} aria-pressed={word === second} onClick={() => updateComparison(word)}>
+                      <span className="neighbor-word">{word}</span>
+                      <span className="neighbor-likelihood">{formatLikelihood(likelihood)}</span>
+                    </button>
+                  </li>
+                ))}
+              </ol>
+            </>
+          ) : (
+            <p className="neighbor-empty" role="status">
+              {!first ? 'Enter a word to see its neighbors.' :
+                dictionaryError ? 'The word list could not load. Direct comparison is available.' :
+                !dictionary ? 'Loading the word list…' :
+                'No other words fit these tap bubbles.'}
+            </p>
+          )}
+        </section>
 
-          <section className="card neighbor-card" aria-labelledby="neighbors-title">
-            <div className="neighbor-heading">
-              <div>
-                <h2 id="neighbors-title">Nearest neighbors</h2>
-                {first && <p>Same-length words near {first}</p>}
-              </div>
-              {neighbors.length > 0 && <span className="neighbor-count">{neighbors.length}</span>}
+        <div className="inspection">
+          <div className="keyboard-panel">
+            <Suspense fallback={<div className="keyboard-stage keyboard-loading" role="status">Loading keyboard…</div>}>
+              <Keyboard focus={focus} reducedMotion={reducedMotion} onSelectKey={selectKey} selectable={selectable} />
+            </Suspense>
+            <div className="map-legend" aria-hidden="true">
+              <span><i className="source-dot" /> From</span>
+              <span><i className="target-dot" /> To</span>
+              <span><i className="match-dot" /> Match</span>
             </div>
-            {neighbors.length ? (
-              <>
-                <div className="neighbor-columns" aria-hidden="true"><span>WORD</span><span>LIKELIHOOD</span></div>
-                <ol className="neighbor-list">
-                  {neighbors.map(({ word, likelihood }, index) => (
-                    <li key={word}>
-                      <button className={word === second ? 'active' : ''} aria-label={`${word}, ${formatLikelihood(likelihood)} relative likelihood`} aria-pressed={word === second} onClick={() => updateComparison(word)}>
-                        <span className="rank">{String(index + 1).padStart(2, '0')}</span>
-                        <span className="neighbor-word">{word}</span>
-                        <span className="neighbor-likelihood">{formatLikelihood(likelihood)}</span>
-                        <ArrowUpRight className="neighbor-arrow" size={14} />
-                      </button>
-                    </li>
-                  ))}
-                </ol>
-              </>
-            ) : (
-              <p className="neighbor-empty" role="status">
-                {!first ? 'Enter a word to see its neighbors.' :
-                  dictionaryError ? 'The word list could not load. Direct comparison is available.' :
-                  !dictionary ? 'Loading the word list…' :
-                  'No other words fit these tap bubbles.'}
-              </p>
-            )}
-          </section>
-
-          <div className="inspection">
-            <div className="map-card">
-              <Suspense fallback={<div className="keyboard-stage keyboard-loading" role="status">Loading keyboard…</div>}>
-                <Keyboard focus={focus} reducedMotion={reducedMotion} onSelectKey={selectKey} selectable={selectable} />
-              </Suspense>
-              <div className="map-legend" aria-hidden="true">
-                <span><i className="source-dot" /> From</span>
-                <span><i className="target-dot" /> To</span>
-                <span><i className="match-dot" /> Match</span>
-              </div>
-            </div>
-
-            <section className="card comparison-card" aria-labelledby="comparison-title">
-              <div className="comparison-heading">
-                <div>
-                  <h2 id="comparison-title">Word comparison</h2>
-                  <p>{result?.changes.length
-                    ? `${result.changes.length} of ${first.length} letters changed. Select a letter to explore its position.`
-                    : result ? 'Both words are the same.' : 'Enter two words of the same length to compare them.'}</p>
-                </div>
-                {result && (
-                  <div className={`score ${result.likelihood === null ? 'outside' : ''}`} aria-live="polite">
-                    {result.likelihood === null ? <span>Outside tap radius</span> : <><strong>{formatLikelihood(result.likelihood)}</strong><span>Relative likelihood</span></>}
-                  </div>
-                )}
-              </div>
-              {result && <>
-                <WordAlignment first={first} second={second} result={result} selected={focus?.index}
-                  onSelect={(index) => setSelection({ index, field: 'source' })}
-                />
-                <div className="comparison-details">
-                  <div className="path-readout" aria-live="polite">
-                    {change ? <>
-                      <CornerDownRight className="path-icon" size={17} aria-hidden="true" />
-                      <span className="path-letters">{change.from} <ArrowRight size={13} aria-label="to" /> {change.to}</span>
-                      <span className="tap-detail">
-                        {Number(change.distance.toFixed(2))} key {change.distance === 1 ? 'spacing' : 'spacings'} to key face <b>·</b>{' '}
-                        {change.likelihood === null ? `limit ${typoRadius}` : `${formatLikelihood(change.likelihood)} relative likelihood`}
-                      </span>
-                    </> : focus?.matched ? <span><strong>{focus.letter}</strong> matches · 100% relative likelihood</span> : null}
-                  </div>
-                </div>
-              </>}
-            </section>
           </div>
+
+          <section className="comparison" aria-labelledby="comparison-title">
+            <div className="comparison-heading">
+              <div>
+                <h2 id="comparison-title">Word comparison</h2>
+                <p>{result?.changes.length
+                  ? `${result.changes.length} of ${first.length} letters changed.`
+                  : result ? 'Both words are the same.' : 'Enter two words of the same length to compare them.'}</p>
+              </div>
+              {result && (
+                <div className={`score ${result.likelihood === null ? 'outside' : ''}`} aria-live="polite">
+                  {result.likelihood === null ? <span>Outside tap radius</span> : <><strong>{formatLikelihood(result.likelihood)}</strong><span>Relative likelihood</span></>}
+                </div>
+              )}
+            </div>
+            {result && <>
+              <WordAlignment first={first} second={second} result={result} selected={focus?.index}
+                onSelect={(index) => setSelection({ index, field: 'source' })}
+              />
+              <div className="comparison-details">
+                <div className="path-readout" aria-live="polite">
+                  {change ? <>
+                    <span className="path-letters">{change.from} <ArrowRight size={14} aria-label="to" /> {change.to}</span>
+                    <span className="tap-detail">
+                      {Number(change.distance.toFixed(2))} key {change.distance === 1 ? 'spacing' : 'spacings'} to key face
+                    </span>
+                    <span className="tap-likelihood">{change.likelihood === null ? `Limit of ${typoRadius} key spacings` : `${formatLikelihood(change.likelihood)} relative likelihood`}</span>
+                  </> : focus?.matched ? <>
+                    <span><strong>{focus.letter}</strong> matches</span>
+                    <span className="tap-likelihood">100% relative likelihood</span>
+                  </> : null}
+                </div>
+              </div>
+            </>}
+          </section>
         </div>
       </main>
-
-      <footer className="site-footer page-width">
-        <a href="https://github.com/vinod-r/typospace" target="_blank" rel="noreferrer">GitHub <ArrowUpRight size={14} /></a>
-      </footer>
     </>
   );
 }
