@@ -40,20 +40,29 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     permissions:
+      actions: read
       pages: write
       id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - name: Switch an existing branch-based Pages site to GitHub Actions
+      - name: Wait for any branch-based Pages deployment of this commit
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          source=$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .build_type)
-          if [[ "$source" == legacy ]]; then
-            gh api --method PUT "repos/$GITHUB_REPOSITORY/pages" -f build_type=workflow
-          fi
+          for attempt in {1..24}; do
+            status=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/runs" \
+              -f head_sha="$GITHUB_SHA" -F per_page=50 \
+              --jq 'first(.workflow_runs[] | select(.name == "pages build and deployment")) | .status')
+            if [[ -z "$status" || "$status" == completed ]]; then
+              exit 0
+            fi
+            echo "Branch-based Pages deployment is $status."
+            sleep 5
+          done
+          echo "::error::Branch-based Pages deployment did not finish. Set the Pages source to GitHub Actions."
+          exit 1
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
