@@ -40,9 +40,15 @@ export function keyPath(from, to) {
   return paths[from][to];
 }
 
-export function weightedCost(steps) {
-  return steps * (steps + 1) / 2;
-}
+const costScale = 100;
+const substitutionCosts = Object.fromEntries(keys.map(({ letter }) => [
+  letter,
+  Object.fromEntries(keys.map(({ letter: target }) => {
+    const steps = keyPath(letter, target).length - 1;
+    const surcharge = Math.round(50 * (steps - 1) / (steps + 1));
+    return [target, steps === 0 ? 0 : costScale + surcharge];
+  })),
+]));
 
 export function compareWords(first, second) {
   if (!first || !second || first.length !== second.length) return null;
@@ -55,11 +61,11 @@ export function compareWords(first, second) {
     if (from === to) continue;
     const path = keyPath(from, to);
     const steps = path.length - 1;
-    const weight = weightedCost(steps);
-    changes.push({ index, from, to, path, steps, cost: weight });
+    const weight = substitutionCosts[from][to];
+    changes.push({ index, from, to, path, steps, cost: weight / costScale });
     cost += weight;
   }
-  return { changes, cost, normalized: cost / first.length };
+  return { changes, cost: cost / costScale, normalized: cost / (costScale * first.length) };
 }
 
 export function makeDictionary(text) {
@@ -83,7 +89,7 @@ export function nearestWords(word, dictionary, limit = 10) {
     if (candidate === word) continue;
     let cost = 0;
     for (let index = 0; index < word.length; index++) {
-      cost += weightedCost(keyPath(word[index], candidate[index]).length - 1);
+      cost += substitutionCosts[word[index]][candidate[index]];
     }
     const position = best.findIndex((item) =>
       cost < item.cost || (cost === item.cost && candidate < item.word),
@@ -92,5 +98,5 @@ export function nearestWords(word, dictionary, limit = 10) {
     else if (best.length < limit) best.push({ word: candidate, cost });
     if (best.length > limit) best.pop();
   }
-  return best;
+  return best.map(({ word, cost }) => ({ word, cost: cost / costScale }));
 }

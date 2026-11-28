@@ -2,7 +2,7 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Component, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { CanvasTexture, MathUtils, SRGBColorSpace, Vector3 } from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { keyPath, keys, weightedCost } from './scoring';
+import { keyPath, keys } from './scoring';
 
 const positions = Object.fromEntries(keys.map((key) => [key.letter, key]));
 const colors = {
@@ -24,7 +24,7 @@ function waveFor(letter, focus) {
   if (!focus) return { strength: 0, delay: 0 };
   const steps = keyPath(focus.letter, letter).length - 1;
   return {
-    strength: Math.exp(-0.64 * weightedCost(steps)),
+    strength: Math.exp(-0.32 * steps * (steps + 1)),
     delay: Math.min(steps, 5) * 0.032,
   };
 }

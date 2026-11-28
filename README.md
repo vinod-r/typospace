@@ -17,8 +17,8 @@ The production site is generated in `dist/`. For GitHub Pages, select **GitHub A
 
 ## How distance works
 
-V1 compares strings of equal length using A–Z on a staggered mobile QWERTY keyboard. Horizontal neighbors and the nearest keys in the next row are joined in a graph. For each changed position, a shortest path of _d_ steps costs _d × (d + 1) / 2_. The total is the sum across positions. Dividing by the number of letters makes scores across separate comparisons easier to interpret. Suggestions use alphabetical order for ties.
+V1 compares strings of equal length using A–Z on a staggered mobile QWERTY keyboard. Horizontal neighbors and the nearest keys in the next row are joined in a graph. Each substitution costs 1 for an adjacent key, with a distance surcharge of _0.5 × (d − 1) / (d + 1)_ rounded to the nearest hundredth for a shortest path of _d_ steps. The total ranks same-length suggestions, with alphabetical order for ties. Cost per letter divides the total by the word length for context across pairs of different lengths.
 
-For example, **SPACES → SLAVES** costs 2. **P → L** and **C → V** each cost 1. A single two-step substitution costs 3. The 3D view maps the selected source key’s proximity to key height. The heights are derived from the scoring rule and have no measured touch data behind them.
+**SPACES → SLAVES** costs 2 because **P → L** and **C → V** each cost 1. **OLIGARCHY → OLIGARCHS** changes one of nine letters and costs 1.30, with four key steps from **Y** to **S**. The 3D view uses key-step distance to set the height around the active letter.
 
 Suggestions use the general, American, Australian, British, and Canadian [SCOWL](https://wordlist.aspell.net/) lists through size 60 from [wordlist-english](https://github.com/jacksonrayhamilton/wordlist-english). The build ships the SCOWL copyright notice. [src/slang.txt](src/slang.txt) adds selected modern English slang and internet vocabulary, including the attested forms [rizz](https://www.merriam-webster.com/dictionary/rizz), [delulu](https://dictionary.cambridge.org/dictionary/english/delulu), and [skibidi](https://dictionary.cambridge.org/dictionary/english/skibidi).

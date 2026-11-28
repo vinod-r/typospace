@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { compareWords, keyPath, keys, makeDictionary, nearestWords, normalize, weightedCost } from '../src/scoring.js';
+import { compareWords, keyPath, keys, makeDictionary, nearestWords, normalize } from '../src/scoring.js';
 
 test('the mobile keyboard is connected and distances are symmetric', () => {
   for (const { letter: from } of keys) {
@@ -15,7 +15,7 @@ test('the mobile keyboard is connected and distances are symmetric', () => {
   assert.deepEqual(keyPath('C', 'V'), ['C', 'V']);
 });
 
-test('two neighboring substitutions cost less than one two-step substitution', () => {
+test('distance adds a small surcharge to each changed letter', () => {
   const adjacent = compareWords('SPACES', 'SLAVES');
   assert.deepEqual(adjacent.changes.map(({ index, path }) => [index, path]), [
     [1, ['P', 'L']],
@@ -23,8 +23,28 @@ test('two neighboring substitutions cost less than one two-step substitution', (
   ]);
   assert.equal(adjacent.cost, 2);
   assert.equal(adjacent.normalized, 2 / 6);
-  assert.equal(compareWords('SPACES', 'SPABES').cost, 3);
-  assert.deepEqual([0, 1, 2, 3, 4].map(weightedCost), [0, 1, 3, 6, 10]);
+  const twoSteps = compareWords('SPACES', 'SPARES');
+  assert.equal(twoSteps.changes[0].steps, 2);
+  assert.equal(twoSteps.cost, 1.17);
+  assert.ok(twoSteps.cost < adjacent.cost);
+});
+
+test('OLIGARCHY and OLIGARCHS differ at one of nine letters despite the four-step path', () => {
+  const pair = compareWords('OLIGARCHY', 'OLIGARCHS');
+  assert.equal(pair.changes.length, 1);
+  assert.equal(pair.changes[0].steps, 4);
+  assert.equal(pair.cost, 1.3);
+  assert.equal(pair.normalized.toFixed(2), '0.14');
+  assert.equal(compareWords('OLIGARCHS', 'OLIGARCHY').cost, pair.cost);
+  assert.ok(pair.normalized < compareWords('HAY', 'HAS').normalized);
+});
+
+test('one distant substitution ranks ahead of two neighboring substitutions', () => {
+  const dictionary = makeDictionary('slaves\nspares');
+  assert.deepEqual(nearestWords('SPACES', dictionary), [
+    { word: 'SPARES', cost: 1.17 },
+    { word: 'SLAVES', cost: 2 },
+  ]);
 });
 
 test('comparison accepts equal letter counts and reports exact matches', () => {

@@ -27,11 +27,11 @@ function MethodDialog({ dialog }) {
       <p>Typospace compares words of the same length on a staggered mobile QWERTY layout. Each changed letter follows the shortest route between the two keys.</p>
       <dl className="method-costs">
         <div><dt>1 key step</dt><dd>1 point</dd></div>
-        <div><dt>2 key steps</dt><dd>3 points</dd></div>
-        <div><dt>3 key steps</dt><dd>6 points</dd></div>
-        <div><dt>4 key steps</dt><dd>10 points</dd></div>
+        <div><dt>2 key steps</dt><dd>1.17 points</dd></div>
+        <div><dt>3 key steps</dt><dd>1.25 points</dd></div>
+        <div><dt>4 key steps</dt><dd>1.30 points</dd></div>
       </dl>
-      <p>Each extra step adds a bigger penalty. We add the points for all changed letters and divide by word length to get the cost per letter. Lower scores are closer.</p>
+      <p>Each changed letter costs one point plus a small surcharge for distant keys. The surcharge stays below half a point per letter. Total cost ranks same-length neighbors. Cost per letter shows how much of the word changed after accounting for key distance. Lower scores are closer.</p>
       <p>Key height shows relative proximity to the selected starting letter. The model uses keyboard geometry and has no access to real touch data.</p>
       <p>Suggestions use <a href={dictionaryCopyright} target="_blank" rel="noreferrer">SCOWL English word lists</a> and a curated set of modern slang. You can compare any two equally long strings of A–Z letters.</p>
     </dialog>
@@ -266,7 +266,9 @@ export default function App() {
               <div className="comparison-heading">
                 <div>
                   <h2 id="comparison-title">Word comparison</h2>
-                  <p>{result?.changes.length ? 'Select a letter to explore its position.' : result ? 'Both words are the same.' : 'Use two words with the same number of letters.'}</p>
+                  <p>{result?.changes.length
+                    ? `${result.changes.length} of ${first.length} letters changed. Select a letter to explore its position.`
+                    : result ? 'Both words are the same.' : 'Use two words with the same number of letters.'}</p>
                 </div>
                 {result && <div className="score" aria-live="polite"><strong>{result.cost}</strong><span>Total cost</span></div>}
               </div>
