@@ -12,7 +12,6 @@
   --field: #f8f9f5;
   --accent: #195c50;
   --selection: #dce9e0;
-  --stage: #202d30;
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -62,6 +61,7 @@ h1, h2, p { margin: 0; }
   font: 500 16px var(--mono); letter-spacing: 0.025em; text-transform: uppercase; color: var(--ink);
 }
 .input-wrap input::placeholder { color: #586860; text-transform: none; letter-spacing: 0; }
+#compare-word::placeholder { color: #65766e; }
 .clear-button {
   display: grid; place-items: center; flex: 0 0 34px; height: 34px;
   padding: 0; border: 0; border-radius: 3px; color: var(--muted); background: transparent;
@@ -92,30 +92,27 @@ h1, h2, p { margin: 0; }
 .neighbor-empty { margin-top: 9px; color: var(--muted); font-size: 14px; line-height: 1.4; }
 
 .inspection { grid-area: inspection; display: grid; gap: 24px; min-width: 0; }
-.keyboard-panel {
-  overflow: hidden; border: 1px solid #34474a; border-radius: 12px;
-  background: var(--stage); color: #edf3ed;
-}
 .keyboard-stage {
   position: relative; display: grid; place-items: center;
   width: 100%; height: clamp(200px, 31vw, 362px);
 }
-.keyboard-loading { font-size: 14px; color: #d0ded7; }
+.keyboard-loading { font-size: 14px; color: var(--muted); }
 .flat-keyboard {
   position: relative; width: 86%; max-width: 640px;
-  aspect-ratio: 10 / 3; border-radius: 8px; background: #28383c;
+  aspect-ratio: 10 / 3;
 }
 .flat-keyboard span {
   position: absolute; width: 8.7%; height: 27%; transform: translate(-50%, -50%);
-  display: grid; place-items: center; border-radius: 4px; font: 500 clamp(12px, 2.4vw, 23px) var(--mono);
+  display: grid; place-items: center; border-radius: 4px; color: #233a35;
+  font: 500 clamp(12px, 2.4vw, 23px) var(--mono);
 }
 .flat-keyboard span.can-select { cursor: pointer; }
 .map-legend {
   display: flex; align-items: center; gap: 17px; min-height: 43px;
-  border-top: 1px solid #46575a; padding: 8px 15px; color: #dce6e1; font-size: 13px;
+  padding-block: 8px; color: var(--muted); font-size: 13px;
 }
 .map-legend span { display: flex; align-items: center; gap: 6px; }
-.map-legend i { display: block; width: 8px; height: 8px; border-radius: 50%; }
+.map-legend i { display: block; width: 9px; height: 9px; border: 1px solid #77938a; border-radius: 50%; }
 .source-dot { background: #f6ad68; }
 .target-dot { background: #c2e3ed; }
 .match-dot { background: #9bddad; }
@@ -187,7 +184,7 @@ h1, h2, p { margin: 0; }
   .neighbor-word, .neighbor-likelihood { font-size: 12px; }
   .inspection { gap: 17px; }
   .keyboard-stage { height: clamp(157px, 51vw, 255px); }
-  .map-legend { min-height: 39px; gap: 12px; padding-inline: 11px; font-size: 12px; }
+  .map-legend { min-height: 39px; gap: 12px; font-size: 12px; }
   .comparison { padding-top: 11px; }
   .alignment { gap: 4px; }
   .alignment-labels { padding-right: 3px; }

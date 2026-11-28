@@ -1,5 +1,5 @@
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { Component, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { Component, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { CanvasTexture, Color, CylinderGeometry, MathUtils, SRGBColorSpace, Vector3 } from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { columnPitch, keyLength, keys, keyTap, keyWidth, rowPitch } from './scoring';
@@ -7,21 +7,19 @@ import { columnPitch, keyLength, keys, keyTap, keyWidth, rowPitch } from './scor
 const keyPositions = keys.map(({ letter, x, y }) => ({ letter, x: x * columnPitch, y: y * rowPitch }));
 const positions = Object.fromEntries(keyPositions.map((key) => [key.letter, key]));
 const colors = {
-  resting: '#47575b',
-  near: '#7c9fa2',
+  resting: '#dce5de',
+  near: '#91b2af',
   source: '#f6ad68',
   target: '#c2e3ed',
   match: '#9bddad',
-  path: '#9be9fa',
-  pathEnds: '#e5fcff',
+  path: '#287e93',
+  pathEnds: '#176079',
 };
 const capGeometry = new RoundedBoxGeometry(keyWidth, keyLength, 1, 3, 0.10);
-const deckGeometry = new RoundedBoxGeometry(8.40, 3.62, 0.16, 3, 0.07);
-const capBase = 0.04;
 
 const restingColor = new Color(colors.resting);
 const nearbyColor = new Color(colors.near);
-const baseHeight = 0.20;
+const baseHeight = 0.01;
 const pulseDuration = 0.40;
 
 function waveFor(letter, focus) {
@@ -34,12 +32,11 @@ function waveFor(letter, focus) {
 function appearance(letter, focus) {
   const { strength } = waveFor(letter, focus);
   const change = focus?.change;
-  if (focus?.matched && letter === focus.letter) return { color: colors.match, bright: true };
-  if (change?.from === letter) return { color: colors.source, bright: true };
-  if (change?.to === letter) return { color: colors.target, bright: true };
-  if (focus?.letter === letter) return { color: colors.source, bright: true };
-  const color = restingColor.clone().lerp(nearbyColor, strength).getStyle();
-  return { color, bright: false, near: strength > 0.3 };
+  if (focus?.matched && letter === focus.letter) return colors.match;
+  if (change?.from === letter) return colors.source;
+  if (change?.to === letter) return colors.target;
+  if (focus?.letter === letter) return colors.source;
+  return restingColor.clone().lerp(nearbyColor, strength).getStyle();
 }
 
 function useKeyMotion(focus, reducedMotion) {
@@ -99,20 +96,40 @@ function keyLabel(letter) {
   return texture;
 }
 
-function Keycap({ letter, x, y, focus, motion, onSelect }) {
+function keyShadow() {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 128;
+  const context = canvas.getContext('2d');
+  const gradient = context.createRadialGradient(64, 64, 14, 64, 64, 64);
+  gradient.addColorStop(0, '#fff');
+  gradient.addColorStop(0.55, 'rgba(255,255,255,0.6)');
+  gradient.addColorStop(1, 'rgba(255,255,255,0)');
+  context.fillStyle = gradient;
+  context.fillRect(0, 0, 128, 128);
+  return new CanvasTexture(canvas);
+}
+
+function Keycap({ letter, x, y, focus, motion, onSelect, shadeCap, shadowTexture }) {
   const cap = useRef();
   const label = useRef();
+  const shadow = useRef();
   const texture = useMemo(() => keyLabel(letter), [letter]);
-  const { color, bright, near } = appearance(letter, focus);
+  const color = appearance(letter, focus);
 
   useEffect(() => () => texture.dispose(), [texture]);
 
   useFrame(() => {
     const { height, scale } = motion.current.keys[letter];
     cap.current.scale.set(scale, scale, height);
-    cap.current.position.z = capBase + height / 2;
+    cap.current.position.z = height / 2;
     label.current.scale.set(scale, scale, 1);
-    label.current.position.z = capBase + height + 0.006;
+    label.current.position.z = height + 0.006;
+
+    const rise = height - baseHeight;
+    shadow.current.visible = rise > 0.01;
+    shadow.current.position.set(rise * 0.19, -rise * 0.29, -0.005);
+    shadow.current.scale.setScalar(1 + rise * 0.18);
+    shadow.current.material.opacity = Math.min(0.32, rise * 0.32);
   });
 
   return (
@@ -120,16 +137,19 @@ function Keycap({ letter, x, y, focus, motion, onSelect }) {
       event.stopPropagation();
       onSelect(letter);
     } : undefined}>
+      <mesh ref={shadow} raycast={() => null}>
+        <planeGeometry args={[keyWidth * 1.65, keyLength * 1.55]} />
+        <meshBasicMaterial map={shadowTexture} color="#253b32" transparent opacity={0} depthWrite={false} toneMapped={false} />
+      </mesh>
       <mesh ref={cap} geometry={capGeometry} dispose={null}>
-        <meshStandardMaterial color={color} roughness={0.58} />
+        <meshBasicMaterial color={color} toneMapped={false} onBeforeCompile={shadeCap} />
       </mesh>
       <mesh ref={label}>
         <planeGeometry args={[0.54, 0.54]} />
         <meshBasicMaterial
           map={texture}
-          color={bright ? '#192b2d' : '#f1f4ee'}
+          color="#233a35"
           transparent
-          opacity={bright || near ? 1 : 0.79}
           depthWrite={false}
           toneMapped={false}
         />
@@ -186,11 +206,11 @@ function KeyConnection({ from, to, motion }) {
     const targetScale = keys[to].scale;
     const insetX = keyHalfSize.x * targetScale - pathInset;
     const insetY = keyHalfSize.y * targetScale - pathInset;
-    start.set(source.x, source.y, capBase + keys[from].height + endpointLift);
+    start.set(source.x, source.y, keys[from].height + endpointLift);
     end.set(
       MathUtils.clamp(source.x, candidate.x - insetX, candidate.x + insetX),
       MathUtils.clamp(source.y, candidate.y - insetY, candidate.y + insetY),
-      capBase + keys[to].height + endpointLift,
+      keys[to].height + endpointLift,
     );
     delta.subVectors(end, start);
 
@@ -202,7 +222,7 @@ function KeyConnection({ from, to, motion }) {
       // The arch is concave, so checking both ends of the overlap clears the whole key.
       for (const t of overlap) {
         if (t <= 0 || t >= 1) continue;
-        const clearance = capBase + height + pathRadius + 0.045;
+        const clearance = height + pathRadius + 0.045;
         lift = Math.max(lift, (clearance - MathUtils.lerp(start.z, end.z, t)) / arcAt(t));
       }
     }
@@ -271,7 +291,7 @@ function FlatKeyboard({ focus, reducedMotion, onSelectKey, selectable }) {
   return (
     <div className="flat-keyboard" ref={deck} aria-hidden="true">
       {keys.map(({ letter, x, y }) => {
-        const { color, bright } = appearance(letter, focus);
+        const color = appearance(letter, focus);
         const selectsChange = selectable.has(letter);
         return (
           <span
@@ -283,7 +303,6 @@ function FlatKeyboard({ focus, reducedMotion, onSelectKey, selectable }) {
               left: `${(x + 5) * 10}%`,
               top: `${(1.5 - y) * 100 / 3}%`,
               background: color,
-              color: bright ? '#192b2d' : '#f1f4ee',
             }}
           >{letter}</span>
         );
@@ -307,21 +326,43 @@ class KeyboardBoundary extends Component {
 function KeyboardScene({ focus, reducedMotion, onSelectKey, selectable }) {
   const motion = useKeyMotion(focus, reducedMotion);
   const change = focus?.change;
+  const pageColor = useMemo(() => new Color(getComputedStyle(document.documentElement).backgroundColor), []);
+  const shadowTexture = useMemo(keyShadow, []);
+  useEffect(() => () => shadowTexture.dispose(), [shadowTexture]);
+
+  const shadeCap = useCallback((shader) => {
+    shader.uniforms.pageColor = { value: pageColor };
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', `
+      #include <common>
+      varying float faceHeight;
+      varying float faceShade;
+    `).replace('#include <begin_vertex>', `
+      #include <begin_vertex>
+      faceHeight = position.z + 0.5;
+      faceShade = mix(0.86, 1.0, clamp(normal.z, 0.0, 1.0));
+    `);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `
+      #include <common>
+      uniform vec3 pageColor;
+      varying float faceHeight;
+      varying float faceShade;
+    `).replace('#include <color_fragment>', `
+      #include <color_fragment>
+      diffuseColor.rgb = mix(pageColor, diffuseColor.rgb * faceShade, smoothstep(0.06, 0.94, faceHeight));
+    `);
+  }, [pageColor]);
 
   return (
     <>
       <Camera />
-      <ambientLight intensity={1.48} />
-      <directionalLight position={[-4, 5, 8]} intensity={2.25} />
-      <mesh position={[0, 0, -0.07]} geometry={deckGeometry} dispose={null}>
-        <meshStandardMaterial color="#304145" roughness={0.9} />
-      </mesh>
       {keyPositions.map((key) => (
         <Keycap
           key={key.letter}
           {...key}
           focus={focus}
           motion={motion}
+          shadeCap={shadeCap}
+          shadowTexture={shadowTexture}
           onSelect={selectable.has(key.letter) ? onSelectKey : undefined}
         />
       ))}
