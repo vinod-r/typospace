@@ -94,21 +94,20 @@ h1, h2, p { margin: 0; }
 .inspection { grid-area: inspection; display: grid; gap: 24px; min-width: 0; }
 .keyboard-stage {
   --keyboard-view-width: 9.55;
-  --keyboard-view-height: 5.35;
+  --keyboard-view-height: 4.8;
   position: relative; display: grid; place-items: center;
-  width: 100%; height: clamp(225px, 36vw, 410px);
+  width: 100%; height: clamp(200px, 31vw, 362px);
 }
 .keyboard-loading { font-size: 14px; color: var(--muted); }
 .flat-keyboard {
   position: relative; width: 86%; max-width: 640px;
-  aspect-ratio: 8.55 / 5.2;
+  aspect-ratio: 10 / 3;
 }
-.flat-keyboard span, .flat-keyboard .utility-key { position: absolute; transform: translate(-50%, -50%); }
 .flat-keyboard span {
+  position: absolute; width: 8.7%; height: 27%; transform: translate(-50%, -50%);
   display: grid; place-items: center; border-radius: 4px; color: #233a35;
   font: 500 clamp(12px, 2.4vw, 23px) var(--mono);
 }
-.flat-keyboard .utility-key { pointer-events: none; }
 .flat-keyboard span.can-select { cursor: pointer; }
 .map-legend {
   display: flex; align-items: center; gap: 17px; min-height: 43px;
@@ -178,7 +177,7 @@ h1, h2, p { margin: 0; }
   .workspace h2 { font-size: 17px; }
   .inspection { display: contents; }
   .keyboard-panel { grid-area: keyboard; min-width: 0; margin-inline: calc(-1 * var(--gutter)); }
-  .keyboard-stage { --keyboard-view-width: 8.55; --keyboard-view-height: 5.2; height: 62vw; }
+  .keyboard-stage { --keyboard-view-width: 8.55; --keyboard-view-height: 4.25; height: 51vw; }
   .flat-keyboard { width: 96%; max-width: none; }
   .map-legend { justify-content: center; min-height: 24px; gap: 12px; padding: 0; font-size: 12px; }
   .word-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 10px; }
