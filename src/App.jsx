@@ -1,0 +1,274 @@
+import { ArrowLeftRight, ArrowRight, ArrowUpRight, Box, CircleHelp, CornerDownRight, Grid2X2, Keyboard as KeyboardIcon, Layers3, RotateCcw, Search, X } from 'lucide-react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import dictionaryCopyright from '../node_modules/wordlist-english/Copyright?url&no-inline';
+import { compareWords, nearestWords, normalize } from './scoring';
+
+const Keyboard = lazy(() => import('./Keyboard'));
+const example = { source: 'SPACES', comparison: 'SLAVES' };
+
+function useReducedMotion() {
+  const [reduced, setReduced] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  useEffect(() => {
+    const preference = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const update = () => setReduced(preference.matches);
+    preference.addEventListener('change', update);
+    return () => preference.removeEventListener('change', update);
+  }, []);
+  return reduced;
+}
+
+function MethodDialog({ dialog }) {
+  return (
+    <dialog ref={dialog} className="method-dialog" aria-labelledby="method-title">
+      <div className="method-heading">
+        <h2 id="method-title">How it works</h2>
+        <form method="dialog"><button className="icon-button" aria-label="Close"><X size={19} /></button></form>
+      </div>
+      <p>Typospace compares words of the same length on a staggered mobile QWERTY layout. Each changed letter follows the shortest route between the two keys.</p>
+      <dl className="method-costs">
+        <div><dt>1 key step</dt><dd>1 point</dd></div>
+        <div><dt>2 key steps</dt><dd>3 points</dd></div>
+        <div><dt>3 key steps</dt><dd>6 points</dd></div>
+        <div><dt>4 key steps</dt><dd>10 points</dd></div>
+      </dl>
+      <p>Each extra step adds a bigger penalty. We add the points for all changed letters and divide by word length to get the cost per letter. Lower scores are closer.</p>
+      <p>Key height shows relative proximity to the selected starting letter. The model uses keyboard geometry and has no access to real touch data.</p>
+      <p>Suggestions use <a href={dictionaryCopyright} target="_blank" rel="noreferrer">SCOWL English word lists</a> and a curated set of modern slang. You can compare any two equally long strings of A–Z letters.</p>
+    </dialog>
+  );
+}
+
+function WordField({ id, title, value, onChange, icon: Icon }) {
+  const invalid = Boolean(value.trim() && !normalize(value));
+  return (
+    <div className="word-field">
+      <label htmlFor={id}>{title}</label>
+      <div className="input-wrap">
+        <Icon size={17} strokeWidth={1.8} aria-hidden="true" />
+        <input
+          id={id}
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          placeholder="Type a word"
+          maxLength={48}
+          autoCapitalize="characters"
+          autoComplete="off"
+          autoCorrect="off"
+          spellCheck={false}
+          aria-invalid={invalid}
+          aria-describedby={invalid ? `${id}-error` : undefined}
+        />
+        {value && <button className="clear-button" aria-label={`Clear ${title.toLowerCase()}`} onClick={() => {
+          onChange('');
+          document.getElementById(id).focus();
+        }}><X size={15} /></button>}
+      </div>
+      {invalid && <small id={`${id}-error`} className="field-error">Use letters A–Z.</small>}
+    </div>
+  );
+}
+
+function WordAlignment({ first, second, result, selected, onSelect }) {
+  const changes = new Map(result.changes.map((change) => [change.index, change]));
+  return (
+    <div className="alignment-scroll">
+      <div className="alignment" aria-label={`Letter comparison between ${first} and ${second}`}>
+        <div className="alignment-labels" aria-hidden="true"><span>FROM</span><span>TO</span></div>
+        {[...first].map((letter, index) => {
+          const change = changes.get(index);
+          const letters = <><span>{letter}</span><span>{second[index]}</span></>;
+          return change ? (
+            <button
+              key={index}
+              type="button"
+              className={`letter-column changed ${index === selected ? 'selected' : ''}`}
+              aria-label={`Letter ${index + 1}, ${letter} to ${second[index]}, cost ${change.cost}`}
+              aria-pressed={index === selected}
+              onClick={() => onSelect(index)}
+            >{letters}</button>
+          ) : <span className="letter-column" key={index} aria-hidden="true">{letters}</span>;
+        })}
+      </div>
+    </div>
+  );
+}
+
+export default function App() {
+  const [source, setSource] = useState(example.source);
+  const [comparison, setComparison] = useState(example.comparison);
+  const [position, setPosition] = useState(null);
+  const [relief, setRelief] = useState(true);
+  const [flatOnly, setFlatOnly] = useState(false);
+  const [dictionary, setDictionary] = useState(null);
+  const [dictionaryError, setDictionaryError] = useState(false);
+  const dialog = useRef();
+  const reducedMotion = useReducedMotion();
+
+  useEffect(() => {
+    let live = true;
+    import('./dictionary').then(({ default: list }) => {
+      if (live) setDictionary(list);
+    }).catch(() => {
+      if (live) setDictionaryError(true);
+    });
+    return () => { live = false; };
+  }, []);
+
+  const first = normalize(source);
+  const second = normalize(comparison);
+  const result = useMemo(() => compareWords(first, second), [first, second]);
+  const neighbors = useMemo(() => nearestWords(first, dictionary), [first, dictionary]);
+  const change = result?.changes.find(({ index }) => index === position) ?? result?.changes[0];
+  const selectable = new Set(result?.changes.flatMap(({ from, to }) => [from, to]));
+  const changedWordOutsideDictionary = dictionary && second && !dictionary.entries.has(second);
+  const showingRelief = relief && !flatOnly;
+
+  function updateSource(value) {
+    setSource(value);
+    setPosition(null);
+  }
+
+  function updateComparison(value) {
+    setComparison(value);
+    setPosition(null);
+  }
+
+  function selectKey(letter) {
+    const matches = result?.changes.filter(({ from, to }) => from === letter || to === letter) ?? [];
+    if (!matches.length) return;
+    const current = matches.findIndex(({ index }) => index === change?.index);
+    setPosition(matches[(current + 1) % matches.length].index);
+  }
+
+  function resetExample() {
+    updateSource(example.source);
+    updateComparison(example.comparison);
+    setRelief(true);
+  }
+
+  return (
+    <>
+      <header className="site-header">
+        <div className="page-width header-inner">
+          <a className="brand" href="./" aria-label="Typospace home">
+            <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" width="36" height="36" />
+            <span>typospace<span className="brand-dot">.</span></span>
+          </a>
+          <div className="header-actions">
+            <button className="help-button" onClick={() => dialog.current.showModal()}>
+              <CircleHelp size={17} /> <span>How it works</span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main className="page-width">
+        <section className="hero" aria-labelledby="page-title">
+          <div>
+            <h1 id="page-title">Words within <em>reach.</em></h1>
+            <p>Explore the words one slip away on a phone keyboard.</p>
+          </div>
+          <button className="example-button" onClick={resetExample}><RotateCcw size={15} /> Load example</button>
+        </section>
+
+        <div className="workspace">
+          <section className="card word-controls" aria-labelledby="word-controls-title">
+            <h2 id="word-controls-title"><Search size={19} /> Find a word</h2>
+            <WordField id="source-word" title="Starting word" value={source} onChange={updateSource} icon={Search} />
+            <WordField id="compare-word" title="Compare with" value={comparison} onChange={updateComparison} icon={ArrowLeftRight} />
+            {changedWordOutsideDictionary && <p className="dictionary-note">“{second}” is outside the suggestion dictionary.</p>}
+          </section>
+
+          <section className="card neighbor-card" aria-labelledby="neighbors-title">
+            <div className="neighbor-heading">
+              <div>
+                <h2 id="neighbors-title">Nearest neighbors</h2>
+                <p>{first ? `Same-length words near ${first}` : 'Enter a word to see its neighbors.'}</p>
+              </div>
+              {neighbors.length > 0 && <span className="neighbor-count">{neighbors.length}</span>}
+            </div>
+            {neighbors.length ? (
+              <>
+                <div className="neighbor-columns" aria-hidden="true"><span>WORD</span><span>COST</span></div>
+                <ol className="neighbor-list">
+                  {neighbors.map(({ word, cost }, index) => (
+                    <li key={word}>
+                      <button className={word === second ? 'active' : ''} aria-label={`${word}, cost ${cost}`} aria-pressed={word === second} onClick={() => updateComparison(word)}>
+                        <span className="rank">{String(index + 1).padStart(2, '0')}</span>
+                        <span className="neighbor-word">{word}</span>
+                        <span className="neighbor-cost">{cost}</span>
+                        <ArrowUpRight className="neighbor-arrow" size={14} />
+                      </button>
+                    </li>
+                  ))}
+                </ol>
+              </>
+            ) : (
+              <p className="neighbor-empty" role="status">
+                {dictionaryError ? 'The word list could not load. Direct comparison is available.' :
+                  !dictionary ? 'Loading the word list…' :
+                  first ? 'No other dictionary words at this length.' :
+                  'Try a word like SPACES or RIZZ.'}
+              </p>
+            )}
+          </section>
+
+          <div className="inspection">
+            <section className="map-card" aria-labelledby="map-title">
+              <div className="map-heading">
+                <div>
+                  <h2 id="map-title"><KeyboardIcon size={21} /> Keyboard map</h2>
+                  <p>Mobile QWERTY</p>
+                </div>
+                <div className="map-controls" role="group" aria-label="Keyboard view">
+                  <button aria-pressed={!showingRelief} onClick={() => setRelief(false)}><Grid2X2 size={14} /> Flat</button>
+                  <button aria-pressed={showingRelief} disabled={flatOnly} onClick={() => setRelief(true)}><Box size={15} /> 3D</button>
+                </div>
+              </div>
+              <Suspense fallback={<div className="keyboard-stage keyboard-loading" role="status">Loading keyboard…</div>}>
+                <Keyboard change={change} relief={showingRelief} reducedMotion={reducedMotion} onSelectKey={selectKey} selectable={selectable} onFlatFallback={setFlatOnly} />
+              </Suspense>
+              <div className="map-footer">
+                <div className="map-legend" aria-hidden="true">
+                  <span><i className="source-dot" /> From</span>
+                  <span><i className="target-dot" /> To</span>
+                </div>
+                <span className="height-note"><Layers3 size={15} /> {showingRelief ? 'Height shows proximity' : 'Top-down view'}</span>
+              </div>
+            </section>
+
+            <section className="card comparison-card" aria-labelledby="comparison-title">
+              <div className="comparison-heading">
+                <div>
+                  <h2 id="comparison-title">Word comparison</h2>
+                  <p>{change ? 'Select a changed letter to explore its path.' : result ? 'Both words are the same.' : 'Use two words with the same number of letters.'}</p>
+                </div>
+                {result && <div className="score" aria-live="polite"><strong>{result.cost}</strong><span>Total cost</span></div>}
+              </div>
+              {result && <>
+                <WordAlignment first={first} second={second} result={result} selected={change?.index} onSelect={setPosition} />
+                <div className="comparison-details">
+                  <div className="path-readout" aria-live="polite">
+                    {change ? <>
+                      <CornerDownRight className="path-icon" size={17} aria-hidden="true" />
+                      <span className="path-letters">{change.path.map((letter, index) => (
+                        <span key={letter}>{index > 0 && <ArrowRight size={13} aria-label="to" />}{letter}</span>
+                      ))}</span>
+                      <span className="path-cost">{change.steps} {change.steps === 1 ? 'step' : 'steps'} <b>·</b> cost {change.cost}</span>
+                    </> : <span>No changed letters</span>}
+                  </div>
+                  <span className="normalized"><strong>{result.normalized.toFixed(2)}</strong> cost / letter</span>
+                </div>
+              </>}
+            </section>
+          </div>
+        </div>
+      </main>
+
+      <footer className="site-footer page-width">
+        <a href="https://github.com/vinod-r/typospace" target="_blank" rel="noreferrer">GitHub <ArrowUpRight size={14} /></a>
+      </footer>
+      <MethodDialog dialog={dialog} />
+    </>
+  );
+}
