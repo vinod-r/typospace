@@ -4,7 +4,10 @@ import { CanvasTexture, MathUtils, SRGBColorSpace, Vector3 } from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { keyPath, keys } from './scoring';
 
-const positions = Object.fromEntries(keys.map((key) => [key.letter, key]));
+const columnPitch = 0.81;
+const rowPitch = 1.11;
+const keyPositions = keys.map(({ letter, x, y }) => ({ letter, x: x * columnPitch, y: y * rowPitch }));
+const positions = Object.fromEntries(keyPositions.map((key) => [key.letter, key]));
 const colors = {
   resting: '#595378',
   near: '#8a71f1',
@@ -14,9 +17,8 @@ const colors = {
   path: '#f9d9ce',
 };
 const capGeometry = new RoundedBoxGeometry(0.72, 1.03, 1, 3, 0.10);
-const deckGeometry = new RoundedBoxGeometry(10.36, 3.76, 0.16, 3, 0.07);
+const deckGeometry = new RoundedBoxGeometry(8.40, 3.62, 0.16, 3, 0.07);
 const capBase = 0.04;
-const rowPitch = 1.18;
 
 const baseHeight = 0.20;
 const pulseDuration = 0.40;
@@ -75,7 +77,7 @@ function useKeyMotion(focus, relief, reducedMotion) {
       const ease = 1 - (1 - progress) ** 3;
       const pulse = progress < 1 ? Math.sin(Math.PI * progress) ** 2 * key.strength : 0;
       key.height = MathUtils.lerp(key.initialHeight, key.targetHeight, ease) + (relief ? 0.20 * pulse : 0);
-      key.scale = MathUtils.lerp(key.initialScale, 1, ease) + 0.13 * pulse;
+      key.scale = MathUtils.lerp(key.initialScale, 1, ease) + 0.08 * pulse;
       active ||= progress < 1;
     }
     if (active) invalidate();
@@ -115,7 +117,7 @@ function Keycap({ letter, x, y, focus, motion, onSelect }) {
   });
 
   return (
-    <group position={[x, y * rowPitch, 0]} onClick={onSelect ? (event) => {
+    <group position={[x, y, 0]} onClick={onSelect ? (event) => {
       event.stopPropagation();
       onSelect(letter);
     } : undefined}>
@@ -147,7 +149,7 @@ function Path({ path, motion }) {
   function placePoint(point, letter) {
     const { x, y } = positions[letter];
     const { height } = motion.current.keys[letter];
-    point.set(x, y * rowPitch - 0.32, capBase + height + 0.065);
+    point.set(x, y - 0.32, capBase + height + 0.065);
   }
 
   useFrame(() => {
@@ -176,7 +178,7 @@ function Camera({ relief, reducedMotion }) {
   const initialized = useRef(false);
 
   useLayoutEffect(() => {
-    camera.zoom = Math.min(size.width / 11.5, size.height / 4.95);
+    camera.zoom = Math.min(size.width / 9.55, size.height / 4.8);
     if (!initialized.current) {
       camera.position.set(0, relief ? -7.5 : 0, 15);
       camera.lookAt(0, 0, 0);
@@ -266,7 +268,7 @@ function KeyboardScene({ focus, relief, reducedMotion, onSelectKey, selectable }
       <mesh position={[0, 0, -0.07]} geometry={deckGeometry} dispose={null}>
         <meshStandardMaterial color="#29233e" roughness={0.9} />
       </mesh>
-      {keys.map((key) => (
+      {keyPositions.map((key) => (
         <Keycap
           key={key.letter}
           {...key}
