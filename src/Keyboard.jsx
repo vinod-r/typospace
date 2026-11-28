@@ -13,9 +13,10 @@ const colors = {
   match: '#86e6b4',
   path: '#f9d9ce',
 };
-const capGeometry = new RoundedBoxGeometry(0.88, 0.81, 1, 3, 0.12);
-const deckGeometry = new RoundedBoxGeometry(10.36, 3.35, 0.16, 3, 0.07);
+const capGeometry = new RoundedBoxGeometry(0.72, 1.03, 1, 3, 0.10);
+const deckGeometry = new RoundedBoxGeometry(10.36, 3.76, 0.16, 3, 0.07);
 const capBase = 0.04;
+const rowPitch = 1.18;
 
 const baseHeight = 0.20;
 const pulseDuration = 0.40;
@@ -114,7 +115,7 @@ function Keycap({ letter, x, y, focus, motion, onSelect }) {
   });
 
   return (
-    <group position={[x, y * 0.97, 0]} onClick={onSelect ? (event) => {
+    <group position={[x, y * rowPitch, 0]} onClick={onSelect ? (event) => {
       event.stopPropagation();
       onSelect(letter);
     } : undefined}>
@@ -146,7 +147,7 @@ function Path({ path, motion }) {
   function placePoint(point, letter) {
     const { x, y } = positions[letter];
     const { height } = motion.current.keys[letter];
-    point.set(x, y * 0.97 - 0.27, capBase + height + 0.065);
+    point.set(x, y * rowPitch - 0.32, capBase + height + 0.065);
   }
 
   useFrame(() => {
@@ -175,7 +176,7 @@ function Camera({ relief, reducedMotion }) {
   const initialized = useRef(false);
 
   useLayoutEffect(() => {
-    camera.zoom = Math.min(size.width / 11.5, size.height / 4.6);
+    camera.zoom = Math.min(size.width / 11.5, size.height / 4.95);
     if (!initialized.current) {
       camera.position.set(0, relief ? -7.5 : 0, 15);
       camera.lookAt(0, 0, 0);
