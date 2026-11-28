@@ -1,6 +1,6 @@
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Component, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
-import { CanvasTexture, Color, MathUtils, SRGBColorSpace, Vector3 } from 'three';
+import { CanvasTexture, Color, CylinderGeometry, MathUtils, SRGBColorSpace, Vector3 } from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { columnPitch, keyLength, keys, keyTap, keyWidth, rowPitch } from './scoring';
 
@@ -12,7 +12,8 @@ const colors = {
   source: '#ffa58b',
   target: '#cbbdff',
   match: '#86e6b4',
-  path: '#f9d9ce',
+  path: '#9be9fa',
+  pathEnds: '#e5fcff',
 };
 const capGeometry = new RoundedBoxGeometry(keyWidth, keyLength, 1, 3, 0.10);
 const deckGeometry = new RoundedBoxGeometry(8.40, 3.62, 0.16, 3, 0.07);
@@ -137,34 +138,104 @@ function Keycap({ letter, x, y, focus, motion, onSelect }) {
   );
 }
 
+const pathRadius = 0.022;
+const pathInset = 0.08;
+const endpointLift = 0.14;
+const keyHalfSize = { x: keyWidth / 2, y: keyLength / 2 };
+
+function overlapAlongPath(start, delta, key, scale) {
+  let enter = 0;
+  let exit = 1;
+  for (const axis of ['x', 'y']) {
+    const extent = keyHalfSize[axis] * scale + pathRadius;
+    const offset = key[axis] - start[axis];
+    const direction = delta[axis];
+    if (direction === 0) {
+      if (Math.abs(offset) > extent) return null;
+      continue;
+    }
+    const center = offset / direction;
+    const halfSpan = extent / Math.abs(direction);
+    enter = Math.max(enter, center - halfSpan);
+    exit = Math.min(exit, center + halfSpan);
+    if (enter > exit) return null;
+  }
+  return [enter, exit];
+}
+
+function arcAt(t) {
+  return 4 * t * (1 - t);
+}
+
 function KeyConnection({ from, to, motion }) {
   const connection = useRef();
+  const fromOrb = useRef();
+  const toOrb = useRef();
   const start = useMemo(() => new Vector3(), []);
   const end = useMemo(() => new Vector3(), []);
-  const vector = useMemo(() => new Vector3(), []);
-  const up = useMemo(() => new Vector3(0, 1, 0), []);
+  const delta = useMemo(() => new Vector3(), []);
+  const geometry = useMemo(() => new CylinderGeometry(pathRadius, pathRadius, 1, 10, 24), []);
+  const rest = useMemo(() => geometry.getAttribute('position').clone(), [geometry]);
 
-  function placePoint(point, letter) {
-    const { x, y } = positions[letter];
-    const { height } = motion.current.keys[letter];
-    point.set(x, y - 0.32, capBase + height + 0.065);
-  }
+  useEffect(() => () => geometry.dispose(), [geometry]);
 
   useFrame(() => {
-    placePoint(start, from);
-    placePoint(end, to);
+    const keys = motion.current.keys;
+    const source = positions[from];
+    const candidate = positions[to];
+    const targetScale = keys[to].scale;
+    const insetX = keyHalfSize.x * targetScale - pathInset;
+    const insetY = keyHalfSize.y * targetScale - pathInset;
+    start.set(source.x, source.y, capBase + keys[from].height + endpointLift);
+    end.set(
+      MathUtils.clamp(source.x, candidate.x - insetX, candidate.x + insetX),
+      MathUtils.clamp(source.y, candidate.y - insetY, candidate.y + insetY),
+      capBase + keys[to].height + endpointLift,
+    );
+    delta.subVectors(end, start);
+
+    let lift = 0.12;
+    for (const key of keyPositions) {
+      const { height, scale } = keys[key.letter];
+      const overlap = overlapAlongPath(start, delta, key, scale);
+      if (!overlap) continue;
+      // The arch is concave, so checking both ends of the overlap clears the whole key.
+      for (const t of overlap) {
+        if (t <= 0 || t >= 1) continue;
+        const clearance = capBase + height + pathRadius + 0.045;
+        lift = Math.max(lift, (clearance - MathUtils.lerp(start.z, end.z, t)) / arcAt(t));
+      }
+    }
+
+    const vertices = geometry.getAttribute('position');
+    for (let index = 0; index < vertices.count; index++) {
+      const t = rest.getY(index) + 0.5;
+      vertices.setZ(index, rest.getZ(index) + MathUtils.lerp(start.z, end.z, t) + lift * arcAt(t));
+    }
+    vertices.needsUpdate = true;
+
     const mesh = connection.current;
-    vector.subVectors(end, start);
-    mesh.position.copy(start).lerp(end, 0.5);
-    mesh.scale.y = vector.length();
-    mesh.quaternion.setFromUnitVectors(up, vector.normalize());
+    mesh.position.set(start.x + delta.x / 2, start.y + delta.y / 2, 0);
+    mesh.scale.y = Math.hypot(delta.x, delta.y);
+    mesh.rotation.z = Math.atan2(delta.y, delta.x) - Math.PI / 2;
+    fromOrb.current.position.copy(start);
+    toOrb.current.position.copy(end);
   });
 
   return (
-    <mesh ref={connection}>
-      <cylinderGeometry args={[0.019, 0.019, 1, 8]} />
-      <meshBasicMaterial color={colors.path} toneMapped={false} />
-    </mesh>
+    <>
+      <mesh ref={connection} geometry={geometry} frustumCulled={false}>
+        <meshBasicMaterial color={colors.path} toneMapped={false} />
+      </mesh>
+      <mesh ref={fromOrb}>
+        <sphereGeometry args={[0.045, 12, 8]} />
+        <meshBasicMaterial color={colors.pathEnds} toneMapped={false} />
+      </mesh>
+      <mesh ref={toOrb}>
+        <sphereGeometry args={[0.045, 12, 8]} />
+        <meshBasicMaterial color={colors.pathEnds} toneMapped={false} />
+      </mesh>
+    </>
   );
 }
 
